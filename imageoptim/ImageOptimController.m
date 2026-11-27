@@ -13,6 +13,9 @@
 #import <Quartz/Quartz.h>
 #include <stdatomic.h>
 
+@interface ImageOptimController () <IMStatusTotalsObserver>
+@end
+
 @implementation ImageOptimController
 
 extern int quitWhenDone;
@@ -155,85 +158,58 @@ static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name,
             return;
         }
 
+        // 统计由 FilesController 增量维护，这里只取 O(1) 快照（不再遍历 content）
+        const IMStatusTotals totals = [self->filesController statusTotalsSnapshot];
+
         NSString *str = defaultText;
         BOOL selectable = NO;
+        if (totals.optimizedFileCount > 1 && totals.bytesTotal) {
+            const double savedTotal = 1.0 - (double)totals.optimizedTotal / (double)totals.bytesTotal;
+            const double savedAvg = totals.optimizedFractionTotal / (double)totals.optimizedFileCount;
+            if (savedTotal > 0.001) {
+                if (savedTotal * 0.8 > savedAvg) {
+                    overallAvg = YES;
+                } else if (savedAvg * 0.8 > savedTotal) {
+                    overallAvg = NO;
+                }
+
+                NSString *fmtStr;
+                double avgNum;
+                if (overallAvg) {
+                    fmtStr = NSLocalizedString(@"Saved %@ out of %@. %@ overall (up to %@ per file)", "total ratio, status bar");
+                    avgNum = savedTotal;
+                } else {
+                    fmtStr = NSLocalizedString(@"Saved %@ out of %@. %@ per file on average (up to %@)", "per file avg, status bar");
+                    avgNum = savedAvg;
+                }
+
+                const long long bytesSaved = totals.bytesTotal - totals.optimizedTotal;
+
+                str = [NSString stringWithFormat:fmtStr,
+                                                 [sizeFormatter stringFromByteCount:bytesSaved],
+                                                 [sizeFormatter stringFromByteCount:totals.bytesTotal],
+                                                 [percFormatter stringFromNumber:@(avgNum)],
+                                                 [percFormatter stringFromNumber:@(totals.maxOptimizedFraction)]];
+                selectable = YES;
+            }
+        } else if ([defs boolForKey:@"GuetzliEnabled"]) {
+            str = @"Warning: Guetzli tool enabled. Optimizations may take a very long time.";
+        } else if ([defs boolForKey:@"LossyEnabled"]) {
+            NSMutableArray *arr = [NSMutableArray new];
+            appendFormatNameIfLossyEnabled(defs, @"JPEG", @"JpegOptimMaxQuality", arr);
+            appendFormatNameIfLossyEnabled(defs, @"PNG", @"PngMinQuality", arr);
+            appendFormatNameIfLossyEnabled(defs, @"GIF", @"GifQuality", arr);
+            if ([arr count]) {
+                str = [NSString stringWithFormat:@"%@ (%@)",
+                                                 NSLocalizedString(@"Lossy minification enabled", @"status bar"),
+                                                 [arr componentsJoinedByString:@", "]];
+            }
+        } else if (totals.busyFileCount > 0) {
+            str = @"";
+        }
+
+        // 缓存本次结果，供"没有变化"的事件直接复用
         @synchronized(self->filesController) {
-            long long bytesTotal = 0, optimizedTotal = 0;
-            double optimizedFractionTotal = 0, maxOptimizedFraction = 0;
-            NSUInteger optimizedFileCount = 0;
-            BOOL anyBusyFiles = false;
-
-            NSArray *content = [self->filesController content];
-            for (JobProxy *f in content) {
-                assert([f isKindOfClass:[JobProxy class]]);
-
-                if (!anyBusyFiles && [f isBusy]) {
-                    anyBusyFiles = YES;
-                }
-
-                const NSUInteger bytes = [f.byteSizeOriginal unsignedIntegerValue];
-                const NSUInteger optimized = [f.byteSizeOptimized unsignedIntegerValue];
-                if (bytes && optimized && (bytes != optimized || [f isDone])) {
-                    const double optimizedFraction = 1.0 - (double)optimized / (double)bytes;
-                    if (optimizedFraction > maxOptimizedFraction) {
-                        maxOptimizedFraction = optimizedFraction;
-                    }
-                    optimizedFractionTotal += optimizedFraction;
-                    bytesTotal += bytes;
-                    optimizedTotal += optimized;
-                    optimizedFileCount++;
-                }
-            }
-
-            if (optimizedFileCount > 1 && bytesTotal) {
-                const double savedTotal = 1.0 - (double)optimizedTotal / (double)bytesTotal;
-                const double savedAvg = optimizedFractionTotal / (double)optimizedFileCount;
-                if (savedTotal > 0.001) {
-                    if (savedTotal * 0.8 > savedAvg) {
-                        overallAvg = YES;
-                    } else if (savedAvg * 0.8 > savedTotal) {
-                        overallAvg = NO;
-                    }
-
-                    NSString *fmtStr;
-                    double avgNum;
-                    if (overallAvg) {
-                        fmtStr = NSLocalizedString(@"Saved %@ out of %@. %@ overall (up to %@ per file)", "total ratio, status bar");
-                        avgNum = savedTotal;
-                    } else {
-                        fmtStr = NSLocalizedString(@"Saved %@ out of %@. %@ per file on average (up to %@)", "per file avg, status bar");
-                        avgNum = savedAvg;
-                    }
-
-                    const long long bytesSaved = bytesTotal - optimizedTotal;
-
-                    str = [NSString stringWithFormat:fmtStr,
-                                                     [sizeFormatter stringFromByteCount:bytesSaved],
-                                                     [sizeFormatter stringFromByteCount:bytesTotal],
-                                                     [percFormatter stringFromNumber:@(avgNum)],
-                                                     [percFormatter stringFromNumber:@(maxOptimizedFraction)]];
-                    selectable = YES;
-                }
-            } else if ([defs boolForKey:@"GuetzliEnabled"]) {
-                str = @"Warning: Guetzli tool enabled. Optimizations may take a very long time.";
-            } else if ([defs boolForKey:@"LossyEnabled"]) {
-                NSMutableArray *arr = [NSMutableArray new];
-                appendFormatNameIfLossyEnabled(defs, @"JPEG", @"JpegOptimMaxQuality", arr);
-                appendFormatNameIfLossyEnabled(defs, @"PNG", @"PngMinQuality", arr);
-                appendFormatNameIfLossyEnabled(defs, @"GIF", @"GifQuality", arr);
-                if ([arr count]) {
-                    str = [NSString stringWithFormat:@"%@ (%@)",
-                                                     NSLocalizedString(@"Lossy minification enabled", @"status bar"),
-                                                     [arr componentsJoinedByString:@", "]];
-                }
-            } else if (anyBusyFiles) {
-                str = @"";
-            }
-
-            // that was also in KVO, but caused deadlocks there. Here it's deferred.
-            [self->filesController updateStoppableState];
-
-            // 缓存本次结果，供"没有变化"的事件直接复用
             statusBarLastScan = CFAbsoluteTimeGetCurrent();
             statusBarCachedText = str;
             statusBarCachedSelectable = selectable;
@@ -242,13 +218,17 @@ static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name,
         dispatch_async(dispatch_get_main_queue(), ^() {
             [self->statusBarLabel setStringValue:str];
             [self->statusBarLabel setSelectable:selectable];
+            // 停用/启用「停止」按钮要在主线程改 selectedObjects 派生状态
+            [self->filesController updateStoppableState];
         });
     });
     dispatch_resume(statusBarUpdateQueue);
 
+    // 只观察 O(1) 的属性。以前还观察 arrangedObjects.@sum.byteSizeOptimized，
+    // 那会让 NSArrayController 在任一文件属性变化时对全部对象求和（O(n)/次）。
+    [filesController setStatusTotalsObserver:self];
     [filesController addObserver:self forKeyPath:@"isBusy" options:0 context:nil];
     [filesController addObserver:self forKeyPath:@"arrangedObjects.@count" options:0 context:nil];
-    [filesController addObserver:self forKeyPath:@"arrangedObjects.@sum.byteSizeOptimized" options:0 context:nil];
     [filesController addObserver:self forKeyPath:@"selectionIndexes" options:0 context:(void *)kIMPreviewPanelContext];
 
     [self updateStatusBar]; // Initial display
@@ -264,6 +244,11 @@ static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name,
 - (void)updateStatusBar {
     atomic_store(&statusBarDirty, true);
     dispatch_source_merge_data(statusBarUpdateQueue, 1);
+}
+
+- (void)statusTotalsDidChange {
+    // 主线程回调：只置脏标记并合并事件，真正的取数与排版在统计队列上做
+    [self updateStatusBar];
 }
 
 - (void)awakeFromNib {

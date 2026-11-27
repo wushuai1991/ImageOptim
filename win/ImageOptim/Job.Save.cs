@@ -1,0 +1,286 @@
+using System.IO;
+
+namespace ImageOptim;
+
+// Job 的拆分之一：保存与落盘（结果保存、格式转换输出、原子替换、时间戳、输出目录）。
+// 这是全项目最"碰用户数据"的一段，拆分时保持逐行搬移、零逻辑改动。
+public sealed partial class Job
+{
+    private void SaveResultAndUpdateStatus(byte[] settingsHash, ImageFile input)
+    {
+        // 保存和缓存写入涉及磁盘 IO，不应持锁执行；分为「锁内判断+置位」与「锁外 IO」两阶段。
+        bool needSave;
+        string? tempToCleanup = null;
+        lock (_lock)
+        {
+            // 格式转换即使体积变大也要保存（换格式本身是目的）
+            needSave = IsOptimizedLocked() || IsConversionLocked();
+            if (!needSave)
+            {
+                // 未产生更小结果：如果 _wipInput 是临时文件，需清理
+                if (_wipInput != null && _initialInput != null &&
+                    !string.Equals(_wipInput.Path, _initialInput.Path, StringComparison.OrdinalIgnoreCase))
+                {
+                    tempToCleanup = _wipInput.Path;
+                }
+                _wipInput = null;
+                _isDone = true;
+                _workers.Clear();
+            }
+        }
+
+        if (needSave)
+        {
+            bool saved = SaveResultLocked();
+
+            bool wasConversion;
+            lock (_lock)
+            {
+                _isDone = true;
+                _workers.Clear();
+                wasConversion = _savedOutput != null && _initialInput != null &&
+                                _savedOutput.Type != _initialInput.Type;
+            }
+
+            if (saved)
+            {
+                SetStatus("ok", 7, $"已用 {_bestToolName} 成功优化");
+                // 转换成功也记入缓存，否则重复运行会不断生成 "xxx 2.jpg"
+                if (wasConversion)
+                    _cache.MarkUnoptimizable(ResultsCache.ComputeHash(settingsHash, FilePath));
+            }
+            else
+            {
+                SetError("优化后的文件无法保存");
+            }
+        }
+        else
+        {
+            if (tempToCleanup != null)
+                TryDelete(tempToCleanup);
+
+            SetStatus("noopt", 5, "文件无法进一步优化");
+
+            bool shouldCache;
+            lock (_lock) { shouldCache = !_stopping && !_isFailed; }
+            if (shouldCache)
+            {
+                var fileHash = ResultsCache.ComputeHash(settingsHash, FilePath);
+                _cache.MarkUnoptimizable(fileHash);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 获取（或创建）源目录下的输出文件夹，用于「不剔除原文件」模式。
+    /// 同一源目录共享同一个输出文件夹，已存在则直接复用（同名文件覆盖）。
+    /// </summary>
+    private static string GetOutputDirectory(string sourceDir)
+    {
+        lock (_outputDirLock)
+        {
+            if (_outputDirCache.TryGetValue(sourceDir, out var cached))
+                return cached;
+
+            // 固定复用同名输出目录。旧实现发现 ImageOptim 已存在就新建 ImageOptim_1/_2/…，
+            // 每运行一次就多一个目录，且静态缓存跨会话不失效。
+            string candidate = System.IO.Path.Combine(sourceDir, "ImageOptim");
+            if (!Directory.Exists(candidate))
+                Directory.CreateDirectory(candidate);
+
+            _outputDirCache[sourceDir] = candidate;
+            return candidate;
+        }
+    }
+
+    /// <summary>
+    /// 用 <paramref name="source"/> 的内容原子替换 <paramref name="destination"/>。
+    /// 同卷时 <see cref="File.Move(string, string, bool)"/> 走 MoveFileEx(MOVEFILE_REPLACE_EXISTING)，
+    /// 是元数据级原子操作，不会出现"复制到一半崩溃导致原图被截断"的窗口；
+    /// 跨卷时 .NET 内部会退化为复制+删除，行为与原实现等价。
+    /// </summary>
+    private static void ReplaceFile(string source, string destination)
+    {
+        try
+        {
+            File.Move(source, destination, overwrite: true);
+            return;
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            // 兜底：极端情况下（如跨卷、目标被占用）退回复制覆盖
+            Log.Info($"原子替换失败，回退为复制覆盖: {ex.Message}");
+        }
+
+        File.Copy(source, destination, overwrite: true);
+        TryDelete(source);
+    }
+
+    /// <summary>用临时优化结果替换原文件（原子替换），并保留回退备份。</summary>
+    private bool SaveResultLocked()
+    {
+        ImageFile? fileToSave;
+        ImageFile? original;
+        bool removeOriginal;
+        bool preserveDates;
+        lock (_lock)
+        {
+            fileToSave = _wipInput;
+            original = _unoptimizedInput;
+        }
+        removeOriginal = _prefs.RemoveOriginal;
+        preserveDates = _prefs.PreserveDates;
+
+        if (fileToSave == null || original == null)
+            return false;
+
+        // 产物类型与原图不同 → 一次格式转换（PNG/BMP → JPEG），必须另存新文件
+        if (fileToSave.Type != original.Type)
+            return SaveConvertedFile(fileToSave);
+
+        string tempToCleanup = fileToSave.Path;
+        try
+        {
+            var dir = System.IO.Path.GetDirectoryName(FilePath)!;
+
+            if (!removeOriginal)
+            {
+                // 不剔除原文件：保存到新文件夹，文件名保持不变，原文件不动（无需备份/回退）
+                var outputDir = GetOutputDirectory(dir);
+                var outputPath = System.IO.Path.Combine(outputDir, System.IO.Path.GetFileName(FilePath));
+                ReplaceFile(fileToSave.Path, outputPath);
+
+                lock (_lock)
+                {
+                    _savedOutput = new ImageFile(outputPath, fileToSave.ByteSize, fileToSave.Type);
+                    _wipInput = null;
+                }
+                return true;
+            }
+
+            // 剔除原文件：覆盖原文件，保持名称不变（需备份以便回退）
+
+            // 备份原文件到应用私有目录（不再往用户图片目录里丢 .bak）
+            string backupPath = BackupStore.NewBackupPath(FilePath);
+            File.Copy(FilePath, backupPath, overwrite: false);
+            lock (_lock)
+            {
+                if (_revertFile == null)
+                    _revertFile = new ImageFile(backupPath, original.ByteSize, original.Type);
+            }
+
+            // 保留原文件时间
+            var creation = File.GetCreationTime(FilePath);
+            var modified = File.GetLastWriteTime(FilePath);
+
+            // 若目标是只读，先清除只读属性以允许覆盖
+            try
+            {
+                var attrs = File.GetAttributes(FilePath);
+                if ((attrs & FileAttributes.ReadOnly) == FileAttributes.ReadOnly)
+                    File.SetAttributes(FilePath, attrs & ~FileAttributes.ReadOnly);
+            }
+            catch (Exception ex)
+            {
+                // 清只读失败通常紧跟着替换失败，记下来便于定位"保存失败"的真实原因
+                Log.Warn($"清除只读属性失败 {FilePath}: {ex.Message}");
+            }
+
+            // 用优化结果原子替换原文件
+            ReplaceFile(fileToSave.Path, FilePath);
+
+            if (preserveDates)
+            {
+                try
+                {
+                    File.SetCreationTime(FilePath, creation);
+                    File.SetLastWriteTime(FilePath, modified);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"恢复时间戳失败 {FilePath}: {ex.Message}");
+                }
+            }
+
+            lock (_lock)
+            {
+                _savedOutput = new ImageFile(FilePath, fileToSave.ByteSize, fileToSave.Type);
+                _wipInput = null;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"保存失败: {FilePath}: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            // 保存链路结束后，若临时文件仍存在（说明它不是原始输入），清理掉
+            if (original != null &&
+                !string.Equals(tempToCleanup, original.Path, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(tempToCleanup, FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDelete(tempToCleanup);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 格式转换（PNG/BMP → JPEG）的落盘：写入新的 .jpg 文件，原文件按设置保留或删除。
+    /// 与 macOS 的 <c>saveConvertedFile:</c> 语义一致。
+    /// </summary>
+    private bool SaveConvertedFile(ImageFile converted)
+    {
+        try
+        {
+            var dir = System.IO.Path.GetDirectoryName(FilePath)!;
+            if (_prefs.ConvertToJpegOutputDir)
+            {
+                dir = System.IO.Path.Combine(dir, "jpg-tran");
+                Directory.CreateDirectory(dir);
+            }
+
+            var target = AvailableJpegPath(dir);
+            ReplaceFile(converted.Path, target);
+
+            if (_prefs.ConvertToJpegRemoveOriginal)
+            {
+                try { File.Delete(FilePath); }
+                catch (Exception ex) { Log.Warn($"删除原文件失败: {ex.Message}"); }
+            }
+
+            lock (_lock)
+            {
+                _savedOutput = new ImageFile(target, converted.ByteSize, FileType.Jpeg);
+                _wipInput = null;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"转换文件保存失败: {FilePath}: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            // 保存成功时文件已被移走；失败时清掉残留
+            if (File.Exists(converted.Path))
+                TryDelete(converted.Path);
+        }
+    }
+
+    /// <summary>同目录下与原文件同名的 .jpg；已被占用时追加 " 2"、" 3"…</summary>
+    private string AvailableJpegPath(string dir)
+    {
+        var baseName = System.IO.Path.GetFileNameWithoutExtension(FilePath);
+        for (int i = 1; i < 1000; i++)
+        {
+            var candidate = System.IO.Path.Combine(dir, i == 1 ? baseName + ".jpg" : $"{baseName} {i}.jpg");
+            if (!File.Exists(candidate))
+                return candidate;
+        }
+        return System.IO.Path.Combine(dir, $"{baseName} {Guid.NewGuid():N}.jpg");
+    }
+
+}

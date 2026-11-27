@@ -101,7 +101,7 @@ public abstract class Worker
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"启动失败 {executable}: {ex.Message}");
+            Log.Warn($"启动失败 {executable}: {ex.Message}");
             return -1;
         }
 
@@ -117,9 +117,10 @@ public abstract class Worker
                 if (!target.HasExited)
                     target.Kill(entireProcessTree: true);
             }
-            catch
+            catch (Exception ex)
             {
-                // 进程可能已退出或被系统回收
+                // 进程可能已退出或被系统回收；记下来可区分"停止没生效"和"进程自己退出"
+                Log.Info($"取消时终止进程失败 pid={target.Id}: {ex.Message}");
             }
         }, process);
 
@@ -134,19 +135,27 @@ public abstract class Worker
                 process.StandardInput.Write(stdinData);
                 process.StandardInput.Close();
             }
-            catch { /* 若进程已退出，写 stdin 会失败，忽略 */ }
+            catch (Exception ex)
+            {
+                // 若进程已退出，写 stdin 会失败；这本身不算错误，但能解释"工具没输出"
+                Log.Info($"写入 stdin 失败 pid={SafePid(process)}: {ex.Message}");
+            }
         }
 
         if (!process.WaitForExit(effectiveTimeoutMs))
         {
-            try { process.Kill(entireProcessTree: true); } catch { }
+            Log.Warn($"工具超时 {executable}，已强制结束（{effectiveTimeoutMs}ms）");
+            try { process.Kill(entireProcessTree: true); }
+            catch (Exception ex) { Log.Info($"超时后终止进程失败 pid={SafePid(process)}: {ex.Message}"); }
             // 给流读取任务一小段时间收尾，避免永久阻塞
-            try { Task.WaitAll(new Task[] { stdout, stderr }, 2000); } catch { }
+            try { Task.WaitAll(new Task[] { stdout, stderr }, 2000); }
+            catch (Exception ex) { Log.Info($"等待输出流收尾失败: {ex.Message}"); }
             return -1;
         }
 
         // 等待流读取完成（有硬性上限，防止流永远不关闭时永久等待）
-        try { Task.WaitAll(new Task[] { stdout, stderr }, 5000); } catch { }
+        try { Task.WaitAll(new Task[] { stdout, stderr }, 5000); }
+        catch (Exception ex) { Log.Info($"等待输出流完成失败: {ex.Message}"); }
 
         string output = "";
         if (stdout.IsCompletedSuccessfully) output += stdout.Result;
@@ -154,6 +163,19 @@ public abstract class Worker
         onOutput?.Invoke(output);
 
         return process.ExitCode;
+    }
+
+    /// <summary>未启动或已释放的 Process 取 Id 会抛异常，日志里只做尽力而为。</summary>
+    private static int SafePid(Process process)
+    {
+        try
+        {
+            return process.Id;
+        }
+        catch
+        {
+            return -1;
+        }
     }
 
     /// <summary>根据优化级别计算时间上限（秒），与 macOS 版 timelimitForLevel 一致。</summary>

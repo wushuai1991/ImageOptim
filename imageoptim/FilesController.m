@@ -22,6 +22,74 @@
 NSString *const kJobQueueFinished = @"JobQueueFinished";
 static NSString *kIMDraggedRowIndexesPboardType = @"com.imageoptim.rows";
 
+// 状态栏增量统计用的 KVO context，用来把"JobProxy 的统计属性变化"和
+// FilesController 对 jobQueue.isBusy 的观察区分开。
+static void *kIMStatusContributionContext = &kIMStatusContributionContext;
+
+/// 单个 JobProxy 对状态栏统计的贡献。变化时先减旧值再加新值，状态栏读取 O(1)。
+typedef struct {
+    unsigned long long bytes;
+    unsigned long long optimized;
+    BOOL counted;
+    BOOL busy;
+} IMStatusContribution;
+
+static IMStatusContribution IMStatusContributionForProxy(JobProxy *f) {
+    IMStatusContribution c = {0, 0, NO, [f isBusy]};
+
+    const unsigned long long bytes = [f.byteSizeOriginal unsignedLongLongValue];
+    const unsigned long long optimized = [f.byteSizeOptimized unsignedLongLongValue];
+    // 与旧的全量扫描口径保持一致：有原始/优化后体积，且"确实变小了"或"已经处理完"
+    if (bytes && optimized && (bytes != optimized || [f isDone])) {
+        c.bytes = bytes;
+        c.optimized = optimized;
+        c.counted = YES;
+    }
+    return c;
+}
+
+static double IMStatusContributionFraction(IMStatusContribution c) {
+    return 1.0 - (double)c.optimized / (double)c.bytes;
+}
+
+static void IMStatusTotalsApply(IMStatusTotals *totals, IMStatusContribution c, BOOL adding) {
+    if (c.busy) {
+        totals->busyFileCount += adding ? 1 : -1;
+    }
+    if (!c.counted) {
+        return;
+    }
+
+    const double fraction = IMStatusContributionFraction(c);
+    if (adding) {
+        totals->bytesTotal += (long long)c.bytes;
+        totals->optimizedTotal += (long long)c.optimized;
+        totals->optimizedFractionTotal += fraction;
+        totals->optimizedFileCount++;
+        if (fraction > totals->maxOptimizedFraction) {
+            totals->maxOptimizedFraction = fraction;
+        }
+    } else {
+        totals->bytesTotal -= (long long)c.bytes;
+        totals->optimizedTotal -= (long long)c.optimized;
+        totals->optimizedFractionTotal -= fraction;
+        totals->optimizedFileCount--;
+        if (fraction >= totals->maxOptimizedFraction) {
+            // 被减掉的可能就是最大值，无法用减法维护，标记脏，等读取时惰性重算
+            totals->maxDirty = YES;
+        }
+    }
+}
+
+static NSArray<NSString *> *IMStatusObservedKeys(void) {
+    static NSArray<NSString *> *keys;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        keys = @[ @"byteSizeOriginal", @"byteSizeOptimized", @"isDone", @"isBusy" ];
+    });
+    return keys;
+}
+
 @implementation FilesController {
     JobQueue *jobQueue;
     NSLock *queueWaitingLock;
@@ -32,6 +100,11 @@ static NSString *kIMDraggedRowIndexesPboardType = @"com.imageoptim.rows";
 
     NSMutableDictionary<NSString *, JobProxy *> *jobsByPath;
     ResultsDb *db;
+
+    // 状态栏增量统计：proxy -> 它当前的贡献值（强引用，注销时才释放）。
+    // 强引用是刻意为之：KVO 的 observed 对象在仍被观察时释放会直接崩，这里借引用把它钉住。
+    NSMutableDictionary<JobProxy *, NSValue *> *statusContributions;
+    IMStatusTotals statusTotals;
 }
 
 @synthesize isBusy, isStoppable;
@@ -39,6 +112,7 @@ static NSString *kIMDraggedRowIndexesPboardType = @"com.imageoptim.rows";
 - (void)configureWithTableView:(NSTableView *)inTableView {
     tableView = inTableView;
     jobsByPath = [NSMutableDictionary new];
+    statusContributions = [NSMutableDictionary new];
     db = [ResultsDb new];
 
     queueWaitingLock = [NSLock new];
@@ -62,8 +136,113 @@ static NSString *kIMDraggedRowIndexesPboardType = @"com.imageoptim.rows";
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object
                         change:(NSDictionary *)change
                        context:(void *)context {
+    if (context == kIMStatusContributionContext) {
+        [self refreshStatusContributionOfProxy:(JobProxy *)object];
+        return;
+    }
+
     if ([keyPath isEqualToString:@"isBusy"]) {
         [self updateBusyState];
+    }
+}
+
+#pragma mark - 状态栏增量统计
+
+- (void)registerStatusContributionOfProxy:(JobProxy *)proxy {
+    if (![proxy isKindOfClass:[JobProxy class]]) {
+        return;
+    }
+
+    @synchronized(self) {
+        if (statusContributions[proxy]) {
+            return;
+        }
+
+        IMStatusContribution c = IMStatusContributionForProxy(proxy);
+        statusContributions[proxy] = [NSValue valueWithBytes:&c objCType:@encode(IMStatusContribution)];
+        IMStatusTotalsApply(&statusTotals, c, YES);
+
+        for (NSString *key in IMStatusObservedKeys()) {
+            [proxy addObserver:self forKeyPath:key options:0 context:kIMStatusContributionContext];
+        }
+    }
+
+    [self.statusTotalsObserver statusTotalsDidChange];
+}
+
+- (void)unregisterStatusContributionOfProxy:(JobProxy *)proxy {
+    if (![proxy isKindOfClass:[JobProxy class]]) {
+        return;
+    }
+
+    BOOL wasRegistered = NO;
+    @synchronized(self) {
+        NSValue *boxed = statusContributions[proxy];
+        if (boxed) {
+            IMStatusContribution c;
+            [boxed getValue:&c];
+            IMStatusTotalsApply(&statusTotals, c, NO);
+            [statusContributions removeObjectForKey:proxy];
+            wasRegistered = YES;
+        }
+    }
+
+    // 只有确实登记过才注销，保证 add/remove 严格配对（不对称会直接崩）
+    if (!wasRegistered) {
+        return;
+    }
+
+    for (NSString *key in IMStatusObservedKeys()) {
+        [proxy removeObserver:self forKeyPath:key context:kIMStatusContributionContext];
+    }
+    [self.statusTotalsObserver statusTotalsDidChange];
+}
+
+- (void)refreshStatusContributionOfProxy:(JobProxy *)proxy {
+    IMStatusContribution updated = IMStatusContributionForProxy(proxy);
+
+    @synchronized(self) {
+        NSValue *boxed = proxy ? statusContributions[proxy] : nil;
+        if (!boxed) {
+            return;
+        }
+
+        IMStatusContribution previous;
+        [boxed getValue:&previous];
+        if (previous.bytes == updated.bytes &&
+            previous.optimized == updated.optimized &&
+            previous.counted == updated.counted &&
+            previous.busy == updated.busy) {
+            return;
+        }
+
+        IMStatusTotalsApply(&statusTotals, previous, NO);
+        IMStatusTotalsApply(&statusTotals, updated, YES);
+        statusContributions[proxy] = [NSValue valueWithBytes:&updated objCType:@encode(IMStatusContribution)];
+    }
+
+    [self.statusTotalsObserver statusTotalsDidChange];
+}
+
+- (IMStatusTotals)statusTotalsSnapshot {
+    @synchronized(self) {
+        if (statusTotals.maxDirty) {
+            double max = 0;
+            for (NSValue *boxed in statusContributions.objectEnumerator) {
+                IMStatusContribution c;
+                [boxed getValue:&c];
+                if (!c.counted) {
+                    continue;
+                }
+                const double fraction = IMStatusContributionFraction(c);
+                if (fraction > max) {
+                    max = fraction;
+                }
+            }
+            statusTotals.maxOptimizedFraction = max;
+            statusTotals.maxDirty = NO;
+        }
+        return statusTotals;
     }
 }
 
@@ -135,6 +314,11 @@ static NSString *kIMDraggedRowIndexesPboardType = @"com.imageoptim.rows";
                 [jobsByPath removeObjectForKey:pathString];
             }
         }
+    }
+
+    // 先撤掉统计与 KVO（配对的注销），再让列表真正移除
+    for (JobProxy *f in objects) {
+        [self unregisterStatusContributionOfProxy:f];
     }
 
     [super removeObjects:objects];
@@ -285,6 +469,11 @@ static NSString *kIMDraggedRowIndexesPboardType = @"com.imageoptim.rows";
             [self insertObjects:files atArrangedObjectIndexes:set];
             nextInsertRow += (NSInteger)[files count];
         }
+    }
+
+    // 登记进状态栏统计（放锁外，避免持锁回调观察者）
+    for (JobProxy *f in files) {
+        [self registerStatusContributionOfProxy:f];
     }
 }
 

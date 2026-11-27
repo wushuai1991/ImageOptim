@@ -45,8 +45,6 @@ NS_ASSUME_NONNULL_BEGIN
 @property (readonly) BOOL canRevert;
 @property (readonly) BOOL isDone, isFailed;
 
-- (void)enqueueWorkersInCPUQueue:(NSOperationQueue *)queue fileIOQueue:(NSOperationQueue *)fileIOQueue serialQueue:(dispatch_queue_t)serialQueue defaults:(NSUserDefaults *)defaults;
-
 - (BOOL)setFileOptimized:(nullable TempFile *)f toolName:(NSString *)s;
 
 /// 格式转换（如 WebP→JPEG）的产物不参与体积比较：换格式本身是目的，
@@ -77,7 +75,5 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setStatus:(NSString *)name order:(NSInteger)order text:(NSString *)text;
 - (void)setError:(NSString *)text;
 - (void)cleanup;
-
-- (void)doEnqueueWorkersInCPUQueue:(NSOperationQueue *)queue serialQueue:(dispatch_queue_t)serialQueue defaults:(NSUserDefaults *)defaults;
 @end
 NS_ASSUME_NONNULL_END

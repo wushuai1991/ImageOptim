@@ -137,8 +137,10 @@ public sealed class ImageFile
 
             return false;
         }
-        catch
+        catch (Exception ex)
         {
+            // 判断失败会当成"静态 WebP"处理，可能把动图转成静态图，值得留痕
+            Log.Info($"判断动图失败 {path}: {ex.Message}");
             return false;
         }
     }

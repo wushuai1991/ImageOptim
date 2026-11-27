@@ -89,7 +89,7 @@ public sealed class JpegConvertWorker : Worker
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"解码 {path} 失败: {ex.Message}");
+            Log.Warn($"解码 {path} 失败: {ex.Message}");
             return null;
         }
     }
@@ -133,7 +133,7 @@ public sealed class JpegConvertWorker : Worker
         var exe = FindExecutable("dwebp");
         if (exe == null)
         {
-            Debug.WriteLine("系统缺少 WebP 解码器，且 Tools 目录下没有 dwebp.exe");
+            Log.Warn("系统缺少 WebP 解码器，且 Tools 目录下没有 dwebp.exe");
             return null;
         }
 
@@ -141,7 +141,7 @@ public sealed class JpegConvertWorker : Worker
         int code = RunProcess(exe, new[] { sourcePath, "-o", output });
         if (code != 0 || !File.Exists(output) || new FileInfo(output).Length == 0)
         {
-            Debug.WriteLine($"dwebp 失败（exit={code}）: {sourcePath}");
+            Log.Warn($"dwebp 失败（exit={code}）: {sourcePath}");
             TryDelete(output);
             return null;
         }
@@ -156,9 +156,10 @@ public sealed class JpegConvertWorker : Worker
             if (File.Exists(path))
                 File.Delete(path);
         }
-        catch
+        catch (Exception ex)
         {
             // 临时文件清理失败不影响结果
+            Log.Info($"删除临时文件失败 {path}: {ex.Message}");
         }
     }
 }

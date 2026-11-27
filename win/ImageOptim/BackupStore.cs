@@ -33,9 +33,10 @@ public static class BackupStore
             if (File.Exists(backupPath))
                 File.Delete(backupPath);
         }
-        catch
+        catch (Exception ex)
         {
-            // 删除失败不影响回退结果，等过期清理
+            // 删除失败不影响回退结果，等过期清理；留痕便于排查备份目录异常增长
+            Log.Warn($"删除备份失败 {backupPath}: {ex.Message}");
         }
     }
 
@@ -55,15 +56,16 @@ public static class BackupStore
                     if (File.GetLastWriteTimeUtc(file) < limit)
                         File.Delete(file);
                 }
-                catch
+                catch (Exception ex)
                 {
                     // 单个文件被占用时跳过
+                    Log.Info($"清理过期备份跳过 {file}: {ex.Message}");
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // 目录不可访问时忽略
+            Log.Warn($"清理过期备份失败 {BackupDir}: {ex.Message}");
         }
     }
 }

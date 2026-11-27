@@ -41,29 +41,30 @@ public sealed class ResultsCache
                             _unoptimizable.Add(h);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // 忽略加载失败
+                // 加载失败就是"缓存静默失效"：功能还能用，但会重复做无谓优化，必须留痕
+                Log.Warn($"读取结果缓存失败 {CachePath}: {ex.Message}");
             }
         }
     }
 
-    /// <summary>计算输入文件哈希（与设置哈希组合，原版用 MD5）。流式读取，避免大文件整体载入内存。</summary>
+    /// <summary>计算输入文件哈希（SHA-256，与 macOS 版一致；原实现用 MD5）。流式读取，避免大文件整体载入内存。</summary>
     public static string ComputeHash(byte[] settingsHash, string filePath)
     {
-        using var md5 = MD5.Create();
-        md5.TransformBlock(settingsHash, 0, settingsHash.Length, null, 0);
+        using var sha256 = SHA256.Create();
+        sha256.TransformBlock(settingsHash, 0, settingsHash.Length, null, 0);
 
         using (var fs = File.OpenRead(filePath))
         {
             var buffer = new byte[81920];
             int read;
             while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
-                md5.TransformBlock(buffer, 0, read, null, 0);
+                sha256.TransformBlock(buffer, 0, read, null, 0);
         }
 
-        md5.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-        return Convert.ToHexString(md5.Hash!);
+        sha256.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        return Convert.ToHexString(sha256.Hash!);
     }
 
     public bool HasResult(string hash)
@@ -119,9 +120,9 @@ public sealed class ResultsCache
             var json = JsonSerializer.Serialize(snapshot);
             File.WriteAllText(CachePath, json);
         }
-        catch
+        catch (Exception ex)
         {
-            // 忽略保存失败
+            Log.Warn($"写入结果缓存失败 {CachePath}: {ex.Message}");
         }
     }
 }

@@ -52,7 +52,11 @@ public sealed class Preferences
     public bool PngOutRemoveChunks { get; set; } = true;
     public bool ZopfliEnabled { get; set; } = true;
     public bool GifsicleEnabled { get; set; } = true;
-    public bool SvgoEnabled { get; set; } = true;
+    // svgo 上游从未提供 Windows 单文件 exe（release 资产只有 svgo.browser.js，需 Node 运行），
+    // 下载源已 404 且在 download-tools.ps1 里标为 Unavailable。默认关掉，避免新用户
+    // 默认就开着一个永远启动不起来的工具（SVG 侧由 svgcleaner 覆盖）。
+    // 契约（shared/toolchain.json）里的 svgo 条目保留，macOS 端仍在使用。
+    public bool SvgoEnabled { get; set; } = false;
     public bool SvgcleanerEnabled { get; set; } = true;
     public bool GuetzliEnabled { get; set; } = false;
 
@@ -108,9 +112,10 @@ public sealed class Preferences
                     return prefs;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // 读取失败则回退到默认值
+            // 读取失败会静默回退到默认值，用户看到的是"设置全丢了"，必须留痕
+            Log.Warn($"读取设置失败 {PrefsPath}: {ex.Message}");
         }
         return new Preferences();
     }
@@ -123,9 +128,9 @@ public sealed class Preferences
             var json = JsonSerializer.Serialize(this, JsonOpts);
             File.WriteAllText(PrefsPath, json);
         }
-        catch
+        catch (Exception ex)
         {
-            // 忽略保存失败
+            Log.Warn($"保存设置失败 {PrefsPath}: {ex.Message}");
         }
     }
 

@@ -120,9 +120,10 @@ public sealed class JobQueue
                 {
                     ScanDirectoryInto(p, extensions, result, stopAt, ref truncated);
                 }
-                catch
+                catch (Exception ex)
                 {
                     // 目录不可访问：已有结果不完整，标记为不可复用
+                    Log.Info($"扫描目录失败 {p}: {ex.Message}");
                     truncated = true;
                 }
             }
@@ -165,9 +166,10 @@ public sealed class JobQueue
             {
                 ScanDirectoryInto(dir, extensions, result, stopAt, ref truncated);
             }
-            catch
+            catch (Exception ex)
             {
-                // 忽略单个子目录访问异常
+                // 单个子目录不可访问：跳过，但要把结果标记为不完整
+                Log.Info($"扫描子目录失败 {dir}: {ex.Message}");
                 truncated = true;
             }
         }
@@ -192,9 +194,9 @@ public sealed class JobQueue
             // 不限量（stopAt = MaxValue）复用同一套遍历逻辑，避免两份递归实现漂移
             ScanDirectoryInto(path, extensions, result, int.MaxValue, ref truncated);
         }
-        catch
+        catch (Exception ex)
         {
-            // 忽略扫描异常
+            Log.Info($"扫描目录中断 {path}: {ex.Message}");
         }
         return result;
     }

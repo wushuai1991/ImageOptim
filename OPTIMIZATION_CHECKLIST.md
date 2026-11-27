@@ -1,6 +1,6 @@
 # ImageOptim 优化清单
 
-> 生成日期：2026-10-21 ｜ 基线 commit：`91df81a` ｜ 共 30 项 ｜ 已完成 28 项
+> 生成日期：2026-10-21 ｜ 基线 commit：`91df81a` ｜ 共 35 项 ｜ 已完成 34 项
 > 状态图例：⬜ 待开始 ｜ 🟡 进行中 ｜ ✅ 已完成 ｜ ⏭️ 不处理
 > 维护方式：改状态时同步勾选 `- [ ]`→`- [x]`，并更新下方「进度总览」与文末「变更记录」
 
@@ -9,12 +9,12 @@
 | 优先级 | 总数 | ⬜ 待开始 | 🟡 进行中 | ✅ 已完成 |
 | --- | --- | --- | --- | --- |
 | P0 正确性/稳定性 | 9 | 0 | 0 | 9 |
-| P1 性能 | 10 | 0 | 1 | 9 |
-| P2 工程质量 | 6 | 0 | 1 | 5 |
-| P3 构建/供应链 | 5 | 0 | 0 | 5 |
-| **合计** | **30** | **0** | **2** | **28** |
+| P1 性能 | 10 | 0 | 0 | 10 |
+| P2 工程质量 | 10 | 0 | 1 | 9 |
+| P3 构建/供应链 | 6 | 0 | 0 | 6 |
+| **合计** | **35** | **0** | **1** | **34** |
 
-完成率：**93%**（28 / 30，另有 2 项部分完成）
+完成率：**97%**（34 / 35，剩余 OPT-19 的 macOS 侧待接）
 
 ## 清单索引
 
@@ -30,7 +30,7 @@
 | OPT-08 | P0 | Windows | 锁内触发 StateChanged | S | ✅ |
 | OPT-09 | P0 | Windows | 停止后临时文件泄漏 | S | ✅ |
 | OPT-10 | P1 | macOS | 批量加文件 O(n²) | S | ✅ |
-| OPT-11 | P1 | macOS | 状态栏全量重算 | M | 🟡 |
+| OPT-11 | P1 | macOS | 状态栏全量重算 | M | ✅ |
 | OPT-12 | P1 | macOS | JobProxy KVO 日志刷屏 | S | ✅ |
 | OPT-13 | P1 | Windows | 单文件内工具串行 | L | ✅ |
 | OPT-14 | P1 | Windows | 列表逐条 Add 卡 UI | M | ✅ |
@@ -50,6 +50,11 @@
 | OPT-27 | P3 | macOS | 无 macOS CI | M | ✅ |
 | OPT-28 | P3 | Windows | release 清理误删附件 | S | ✅ |
 | OPT-29 | P3 | 双端 | 版本号两套不一致 | S | ✅ |
+| OPT-31 | P2 | Windows | 异常被静默吞掉 | M | ✅ |
+| OPT-32 | P2 | Windows | 结果缓存哈希对齐 SHA-256 | S | ✅ |
+| OPT-33 | P2 | 双端 | 遗留 FIXME 清理 | S | ✅ |
+| OPT-34 | P2 | 双端 | 单文件过大（Job 类） | L | ✅ |
+| OPT-35 | P3 | 双端 | 供应链：哈希校验与依赖台账 | M | ✅ |
 
 工作量：S ≈ 半天内，M ≈ 1~2 天，L ≈ 3 天以上
 
@@ -143,18 +148,26 @@
 - **方案**：照搬 Windows 版 `win/ImageOptim/FilesController.cs:17` 的 `_jobByPath` 字典做法，改为 `NSMutableDictionary` path→JobProxy。
 - **验收**：拖入 1 万文件，添加阶段耗时从分钟级降到秒级。
 
-### 🟡 OPT-11 macOS 状态栏全量重算
+### ✅ OPT-11 macOS 状态栏全量重算
 
-- [ ] 待完成（已完成"不再无谓重算"，剩余"改成真增量"）
+- [x] 全部完成（2026-11-27，增量聚合落地）
   - [x] 加 `atomic_bool statusBarDirty` 脏标记：空闲时零遍历（原实现 10Hz 无条件全量扫）
   - [x] 去掉 `usleep(100000)` 阻塞线程的限流写法，改成"不足 100ms 就推迟 100ms 再触发"
   - [x] 缓存上次统计结果（文本 + 可选中态），无变化事件直接复用
-  - [ ] **剩余**：`arrangedObjects.@sum.byteSizeOptimized` 这个 KVO 仍在，NSArrayController 每次收到任一属性变化都会对所有对象求一次和，本身就是 O(n)。要彻底解决必须改成"逐个 JobProxy 注册 KVO"（`FilesController` 现在已有 `jobsByPath` 可直接复用），但 KVO 注册/注销不对称会直接崩溃，需在真机上跑过再改
-  - [ ] **剩余**：把 sums 改成增量累加（加减法），max 用懒重算
-- **位置**：`imageoptim/ImageOptimController.m:213`（观察 `arrangedObjects.@sum.byteSizeOptimized`）、`:132`（遍历所有 content 算 max/avg）、`:207`（`usleep(100000)` 压频率）
-- **问题**：每次 KVO 都 `@sum` 整个列表，handler 里再遍历一遍；`usleep` 是在掩盖 O(n) 本质，批量处理时仍会持续占 CPU。
-- **方案**：维护增量聚合器（文件完成/尺寸变化时做加减），状态栏读取 O(1) 快照。
-- **验收**：1 万文件处理中，状态栏更新不再随文件数线性变慢。
+  - [x] **去掉 `arrangedObjects.@sum.byteSizeOptimized` 观察**：这是每次属性变化都全表求和的 O(n) 来源
+  - [x] **改成真增量**：`FilesController` 新增 `statusContributions`（proxy → 贡献值）与 `IMStatusTotals`，
+    在 `addJobObjects:` / `removeObjects:` 两个唯一出口登记/注销，并在 `byteSizeOriginal` /
+    `byteSizeOptimized` / `isDone` / `isBusy` 四个属性上逐 `JobProxy` 注册 KVO；变化时"先减旧值再加新值"
+  - [x] **max 用惰性重算**：只有"被减掉的值可能正好是最大值"时才置 `maxDirty`，下次读取时 O(n) 重算一次
+  - [x] 状态栏读取变成 `statusTotalsSnapshot`（O(1) 快照，内部 `@synchronized`）
+- **KVO 对称性**：注销只在"确实登记过"时执行（`statusContributions` 里查得到才 remove），
+  且 `statusContributions` 强引用 proxy —— 避免"observed 对象已释放但仍被观察"这个经典崩溃；
+  `IMStatusContributionContext` 专用 context 把统计回调与 `jobQueue.isBusy` 的回调区分开。
+- **顺带修正**：`updateStoppableState`（读 `selectedObjects`）从统计后台队列移到了主线程回调里，
+  原来是在后台线程读 NSArrayController 的选择集。
+- **位置**：`imageoptim/FilesController.h`（`IMStatusTotals` + `IMStatusTotalsObserver`）、
+  `FilesController.m`（聚合实现）、`ImageOptimController.m`（只读快照 + `statusTotalsDidChange`）
+- **验收**：1 万文件处理中，状态栏更新不再随文件数线性变慢（单次更新与文件数无关）。
 
 ### ✅ OPT-12 macOS JobProxy 每次 KVO 都打日志
 
@@ -305,6 +318,73 @@
   - [ ] `BackendTests.m` 里 `XCTAssertLessThanOrEqual([size integerValue], 5552)` 是写死的输出体积断言，工具升级或换架构时容易误报，建议改成"必须比原图小"这类性质断言
   - **位置**：`imageoptim/Backend/Tests/BackendTests.m`；`win/` 下无测试工程
 
+### ✅ OPT-31 Windows 异常被静默吞掉
+
+- [x] 已完成（2026-11-27）：新增 `win/ImageOptim/Log.cs`（Debug 输出 + `%LOCALAPPDATA%\ImageOptim\logs\app.log`，1MB 轮转），
+  把 Windows 侧全部裸 `catch` 改成带上下文的 `Log.Warn` / `Log.Info`
+- **改动范围**：`Job.cs`（保存/回退的只读属性、时间戳、临时文件删除）、`Worker.cs`（启动失败、取消时杀进程、超时收尾）、
+  `ResultsCache.cs`（缓存读写）、`Preferences.cs`（设置读写）、`BackupStore.cs`（备份删除与过期清理）、
+  `JobQueue.cs`（目录扫描）、`ImageFile.cs`（动图判定）、`JpegConvertWorker.cs`（解码与临时文件）、`MainWindow.xaml.cs`（添加前扫描）
+- **原则**："允许失败"的分支保留原有降级行为，只是不再无声；`Log` 自身失败必须静默（不能在错误处理路径上再抛）
+- **为什么不用 `Debug.WriteLine`**：Release 版没有调试器，等于什么都没记；这正是用户反馈"设置莫名丢失 / 缓存不生效"时无从排查的根因
+- **未验证**：本机无 .NET SDK（WPF 也不能在 macOS 编译），仅人工审阅，待 Windows CI 确认
+
+### ✅ OPT-32 Windows 结果缓存哈希对齐 SHA-256
+
+- [x] 已完成（2026-11-27）：`Job.ComputeSettingsHash` 与 `ResultsCache.ComputeHash` 从 MD5 换成 SHA-256，
+  版本字节 `3` → `4`（与 macOS 的 settingsHash 前缀 `"3"`→`"4"` 一致）
+- **副作用**：旧缓存条目（MD5 + 版本 3）永远不再命中，等价于一次性清空缓存，属预期（与 macOS 侧 OPT-20 同样处理）
+- **位置**：`win/ImageOptim/Job.cs:409`、`win/ImageOptim/ResultsCache.cs:52`
+- **仍未做**：`results.json` 只增不删（macOS 侧 OPT-21 已加修剪，Windows 侧还没有），单独提
+
+### ✅ OPT-33 遗留 FIXME 清理
+
+- [x] 已完成（2026-11-27），三处逐一处理
+  - [x] **`Worker.m` 结果写入竞态（真 bug，已修）**：`markResultForSkipping` 原来在 run 结束后才去读
+    `job.wipInput.byteSize`，而 `run` 可能跑几十秒，期间别的 worker 完全可能已经采纳了更小的结果——
+    记下来的就不是本 worker 的产物，下次会误判为"可以跳过"从而漏优化。改为 `markResultForSkippingSize:`
+    由调用方传值，且在 `run` 结束后**立刻在同一把 job 锁内**取值（竞态窗口从"整个 run 期间"缩到一次锁边界）；
+    顺带让 `canSkip` 也在 job 锁内读 `wipInput`
+  - [x] **`Job.m` `FIXME: check for lossy`（复核为不需要，已改注释）**：缓存键 `inputFileHash` 由
+    `settingsHash` + 文件内容算出，而 `settingsHash` 已经包含本次实际建出的**全部** worker 的
+    `settingsIdentifier`（pngquant/jpegoptim/gifsicle 的质量、oxipng/pngout 的级别都在内）。
+    只开无损 → 有损工具的 id 不在列表里，开了有损 → hash 必然变化，因此不存在"无损判定为不可优化后
+    有损也被跳过"的情况。反而是多加一层开关判断会让用户改设置后必须手动清缓存
+  - [x] **`ZopfliWorker.m` chunk 白名单（保留现状，已写清原因）**：`--keepchunks` 是原样拷贝 chunk 到
+    重编码结果，`hIST` 之类内容依赖调色板/像素数据，盲目"列出文件里的全部 chunk"会产出不一致的 PNG。
+    白名单里不存在于文件的 chunk 名是无操作，所以维持白名单更安全
+- **位置**：`imageoptim/Backend/Workers/Worker.m`、`imageoptim/Backend/Job.m:836`、`imageoptim/Backend/Workers/ZopfliWorker.m:27`
+
+### ✅ OPT-34 单文件过大（双端 Job 类）
+
+- [x] 已完成（2026-11-27）：两端各拆一次，均为**逐行搬移 + 零逻辑改动**
+- **Windows**：`Job.cs` 913 行 → 4 个 `partial` 文件
+
+  | 文件 | 行数 | 内容 |
+  | --- | --- | --- |
+  | `Job.cs` | 267 | 类型定义、字段、快照发布、生命周期与状态文案 |
+  | `Job.Run.cs` | 341 | 工具链构建 + 执行流水线（两阶段执行、结果采纳、设置哈希） |
+  | `Job.Save.cs` | 286 | 保存与落盘（结果保存、格式转换、原子替换、时间戳、输出目录） |
+  | `Job.Revert.cs` | 74 | 回退到优化前 |
+
+  - 为什么用 `partial` 而不是拆成独立类：这四块共享同一批字段和**同一把 `_lock`**，拆成独立类会引入字段可见性、初始化顺序和加锁顺序的风险，收益不足以抵消
+- **macOS**：`Backend/Job.m` 1005 行 → 主文件 438 + 两个分类实现
+
+  | 文件 | 行数 | 内容 |
+  | --- | --- | --- |
+  | `Job.m` | 438 | 核心状态 / 快照 / 生命周期 / 回退（回退仅 30 行且与 `isDone`/`revertFile` 耦合紧，留在主文件） |
+  | `Job+Saving.m` | 296 | `saveResult` / `saveConvertedFile:` / `saveResultAndUpdateStatus` 等保存链路 |
+  | `Job+Workers.m` | 315 | 按偏好构建工具链并投递（`enqueueWorkersInCPUQueue:` / `doEnqueueWorkersInCPUQueue:`） |
+  | `JobPrivate.h` | 56 | 类扩展（原先内联在 `Job.m`）+ 4 个偏好开关 ivar + 跨文件私有方法声明 |
+
+  - 踩到并解决的三处坑：
+    1. **ivar 可见性**：`preservePermissions` 等 4 个 BOOL 原本在 `@implementation Job {}` 块里，其他文件看不到 → 挪进类扩展
+    2. **分类方法不能声明在类扩展里**：否则 `-Wobjc-protocol-method-implementation` 报警（CI 是 warnings-as-errors）→ 改为在 `JobPrivate.h` 里按 `@interface Job (Saving)` / `(Workers)` 同名分类声明
+    3. **`enqueueWorkersInCPUQueue:` / `doEnqueueWorkersInCPUQueue:` 原本声明在 `Job.h`**：实现搬走会同时触发 `-Wincomplete-implementation` 和上面的分类告警 → 声明跟着搬到分类，唯一调用方 `JobQueue.m` 改为 `#import "JobPrivate.h"`
+  - 新文件已登记进 `ImageOptim.xcodeproj`（PBXBuildFile / FileReference / group / Sources 各一处）
+- **验证**：全部 `.m` 通过 `clang -fsyntax-only -fobjc-arc -Wall`（零告警，含新增的 4 个文件）；`plutil -lint` + `xcodebuild -list` 确认 pbxproj 仍可解析；`scripts/check-toolchain.py` 通过；与 HEAD 做行集差分，确认只有预期的搬移/新增，无丢失
+- **未验证**：整包 `xcodebuild` 仍卡在本机缺 `cargo`（既有环境问题，与本次改动无关）；Windows 侧无 .NET SDK，4 个 `partial` 文件仅人工审阅 + 括号配平 + 成员唯一性检查
+
 ---
 
 ## P3 构建 / 供应链
@@ -363,6 +443,29 @@
 - **方案**：建立单一版本源（如根目录 `version.json`），两端构建脚本读取；至少在 README 记录两份版本号对应关系。
 - **验收**：两端发版时版本号一处修改、两端生效。
 
+### ✅ OPT-35 供应链：哈希校验与依赖台账
+
+- [x] 已完成（2026-11-27）
+  - [x] **macOS `pngout` 锁哈希**：`imageoptim/Makefile` 里固定 URL + `PNGOUT_SHA256`，
+    下载后 `shasum -a 256 -c` 校验失败即 `make` 失败；zip 已存在时不再重复下载。
+    实测 `make -B pngout` 输出 `pngout-20230322-mac.zip: OK`，产物可正常执行
+  - [x] **Windows `svgo` 默认关闭**：上游从未发布 Windows 单文件 exe（v3 release 只有
+    `svgo.browser.js`，需 Node），下载源已 404、脚本里标 `Unavailable`，但偏好默认值是 `true`
+    → 新用户默认就开着一个永远启动不起来的工具。改为默认 `false`（SVG 侧由 svgcleaner 覆盖），
+    契约里的 `svgo` 条目保留（macOS 端仍在用）
+  - [x] **依赖台账写进 `README.md`**：9 个子模块的路径 / 上游 / pin 的 commit / `git submodule status`
+    版本号 + 升级流程（含"改完必须跑 `scripts/check-toolchain.py`"），并写清三个非上游主线的依赖
+    （`Sparkle` 是 `temporary-patch-Sparkle` 分叉、`gifsicle/orig` 其实是 giflossy、`libjpeg/src`
+    其实是 mozjpeg-cocoa），避免后人误"升级回上游"丢掉补丁
+  - [x] **仓库里没有预编译二进制的误解已澄清**：`imageoptim/pngout` 与 `*.zip` 都在 `.gitignore` 里，
+    属 `make pngout` 的产物，不进版本库；`win/ImageOptim/Tools/` 同理由 `download-tools.ps1` 生成
+- **仍需产品决策（本次只记录，不动实现）**：
+  - `pngcrush`：上游 Windows zip（`pmt.sourceforge.io/pngcrush/pngcrush-1.8.13-win64.zip`）已消失。
+    要么下线（`PngCrush2Enabled` 本来就是 false），要么换一个能长期维护的镜像源。
+    没有验证过的镜像 URL 不写进脚本——再写一个 404 进去比现在更糟
+  - `svgo`：若要恢复 Windows 侧能力，唯一可行路径是打包含 Node 运行时的 binstub，代价明显大于收益
+- **位置**：`imageoptim/Makefile`、`win/ImageOptim/Preferences.cs`、`README.md`（新增 Third-party dependencies 一节）
+
 ---
 
 ## 建议执行顺序
@@ -377,7 +480,9 @@
 **第七批**：OPT-24 ✅（macOS 测试接入 CI，2026-10-21）
 **第八批**：OPT-13 ✅ → OPT-30 ✅（2026-10-21）
 **第九批**：OPT-19 🟡（契约文件 + Windows 侧落地 + 等价性验证，macOS 侧待接）（2026-10-21）
-**第十批（最后 1 项）**：OPT-11 增量累加（KVO 重构，需真机）
+**第十批**：OPT-11 ✅（增量聚合，2026-11-27）
+**第十一批（双端对齐与可诊断性）**：OPT-31 ✅ → OPT-32 ✅ → OPT-33 ✅（2026-11-27）
+**第十二批（结构与供应链）**：OPT-34 ✅ → OPT-35 ✅（2026-11-27）
 
 ## 变更记录
 
@@ -396,3 +501,5 @@
 | 2026-10-21 | 第三批修复 | OPT-14（新增 `BulkObservableCollection`，列表批量增删单次通知）、OPT-15（`JobItem` 用 `Interlocked` 合并 UI 通知）、OPT-16（状态栏脏标记，空闲零遍历）、OPT-11 部分完成（`atomic_bool` 脏标记 + 结果缓存 + 去掉阻塞式 `usleep`，剩余 `@sum` KVO 的 O(n) 与增量累加）。改动文件：`win/ImageOptim/BulkObservableCollection.cs`（新增）、`FilesController.cs`、`JobItem.cs`、`MainWindow.xaml.cs`、`imageoptim/ImageOptimController.m`。**验证**：`ImageOptimController.m` 通过 `clang -fsyntax-only -Wall`（顺带修掉编译器抓到的 `dispatch_after` 误传 source 的真 bug），Windows 侧仍无本地编译环境 | - |
 | 2026-10-21 | 第二批修复 | OPT-10（macOS 路径索引改字典，O(n²)→O(1)）、OPT-12（删 JobProxy KVO 日志）、OPT-25（10 个工具产物锁定真实 SHA-256，下载后强校验；查出 pngcrush/svgo 两个下载源早已 404，标 Unavailable 跳过）、OPT-26（csproj 加缺失判定条件）。改动文件：`imageoptim/FilesController.m`、`imageoptim/JobProxy.m`、`win/tools/download-tools.ps1`、`win/ImageOptim/ImageOptim.csproj`。**验证**：两个 .m 已通过 `clang -fsyntax-only -Wall`；.ps1/.csproj 无本地执行环境（无 pwsh/dotnet），未运行验证。**注意**：.ps1 必须保持纯 ASCII（PS 5.1 编码坑，见 commit `5d5318a`），已用 `grep '[^ -~]'` 确认 | - |
 | 2026-10-21 | 第一批修复 | OPT-01/02/03/04 完成；随改动一并完成 OPT-08（`Stop()` 锁外触发事件）、OPT-09（停止后清理临时文件）；OPT-23 清掉 Windows 侧 2 项死代码。改动文件：`win/ImageOptim/Job.cs`、`Worker.cs`、新增 `BackupStore.cs`，`App.xaml.cs` 加启动清理。**注意：本机无 .NET SDK 且 WPF 不能在 macOS 编译，未做编译验证，待 Windows CI 或本机 `dotnet build` 确认** | - |
+| 2026-11-27 | 第十/十一批修复 | **OPT-11 完成**（macOS 状态栏改真增量：新增 `IMStatusTotals` + `IMStatusTotalsObserver`，`FilesController` 逐 `JobProxy` 注册 4 个 KVO，加减法维护 sum、max 惰性重算，去掉 `arrangedObjects.@sum.byteSizeOptimized` 观察；`updateStoppableState` 从后台队列移回主线程）。**OPT-31**（新增 `win/ImageOptim/Log.cs`，Windows 侧 32 处裸/静默 catch 改为带上下文的 `Log.Warn`/`Log.Info`）。**OPT-32**（Windows 缓存哈希 MD5→SHA-256，版本字节 3→4，与 macOS 对齐，旧缓存一次性失效）。**OPT-33**（`Worker.m` 修复结果写入竞态：`markResultForSkippingSize:` 由调用方在锁内传值；`Job.m` 的 `FIXME: check for lossy` 复核为已由 settingsHash 覆盖，改为注释说明；`ZopfliWorker.m` 的 chunk 白名单保留并写清风险）。改动文件：`imageoptim/FilesController.h`、`FilesController.m`、`ImageOptimController.m`、`Backend/Job.m`、`Backend/Workers/Worker.m`、`Backend/Workers/ZopfliWorker.m`、`win/ImageOptim/Log.cs`（新增）及 9 个 .cs。**验证**：全部 34 个 macOS `.m` 通过 `clang -fsyntax-only -fobjc-arc -Wall`（零新增告警）；Windows 侧本机无 .NET SDK，仅人工审阅，待 CI 确认 | - |
+| 2026-11-27 | 第十二批修复 | **OPT-34**（双端 Job 拆文件）：Windows `Job.cs` 913 行拆成 `partial` 四件（`Job.cs` 267 / `Job.Run.cs` 341 / `Job.Save.cs` 286 / `Job.Revert.cs` 74）；macOS `Backend/Job.m` 1005 行拆成 `Job.m` 438 + `Job+Saving.m` 296 + `Job+Workers.m` 315 + 新增 `JobPrivate.h`（类扩展 + 4 个偏好 ivar + 跨文件声明）；`enqueueWorkersInCPUQueue:`/`doEnqueueWorkersInCPUQueue:` 声明从 `Job.h` 移到 `(Workers)` 分类，`JobQueue.m` 改 import `JobPrivate.h`；新文件已登记进 `ImageOptim.xcodeproj`。**OPT-35**（供应链）：`imageoptim/Makefile` 的 pngout 下载锁 SHA-256 并实测通过；Windows `SvgoEnabled` 默认改 `false`（上游无 Windows exe）；`README.md` 新增第三方依赖台账（9 个子模块版本 + 升级流程 + 三个非上游主线依赖的说明 + 两个 Windows 不可用工具的去留待定）。**验证**：全部 `.m` clang -fsyntax-only 零告警、pbxproj 通过 plutil -lint 与 xcodebuild -list、check-toolchain.py 通过、`make -B pngout` 哈希校验通过、与 HEAD 行集差分无丢失；整包 xcodebuild 仍因本机缺 cargo 无法执行，Windows 侧仅人工审阅 | - |

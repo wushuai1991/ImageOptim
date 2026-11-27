@@ -90,9 +90,10 @@ public partial class MainWindow : Window
         {
             scan = await Task.Run(() => _queue.Scan(paths, threshold));
         }
-        catch
+        catch (Exception ex)
         {
-            return (true, null); // 扫描失败不拦截，退回原有的异步扫描路径
+            Log.Warn($"添加前扫描失败，回退到异步扫描: {ex.Message}");
+            return (true, null); // 不拦截添加流程，退回原有的异步扫描路径
         }
 
         if (scan.Files.Count > threshold)

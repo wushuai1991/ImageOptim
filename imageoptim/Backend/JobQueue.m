@@ -1,6 +1,7 @@
 
 #import "JobQueue.h"
 #import "Job.h"
+#import "JobPrivate.h"
 #import "DirScanner.h"
 
 @interface JobQueue ()
