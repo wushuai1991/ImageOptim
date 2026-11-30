@@ -33,7 +33,8 @@
                                     <TextBlock Text="工具选择模式：" VerticalAlignment="Center" />
                                     <ComboBox x:Name="CmbJpegMode" Width="240" Margin="8,0,0,0"
                                               SelectedValuePath="Tag"
-                                              SelectedValue="{Binding JpegToolMode, Mode=TwoWay}">
+                                              SelectedValue="{Binding JpegToolMode, Mode=TwoWay}"
+                                              SelectionChanged="CmbJpegMode_SelectionChanged">
                                         <ComboBoxItem Tag="Best" Content="混合最优（默认，多工具竞赛取最小）" />
                                         <ComboBoxItem Tag="Jpegli" Content="仅使用 jpegli（首选）" />
                                         <ComboBoxItem Tag="MozJpeg" Content="仅使用 MozJPEG (jpegtran)" />
@@ -43,7 +44,7 @@
                                 </StackPanel>
                                 <TextBlock Margin="0,4,0,8" Foreground="#666666" FontSize="11"
                                            TextWrapping="Wrap"
-                                           Text="混合最优：下方开关生效，所有勾选的工具都会尝试，采纳体积最小的结果。指定单一工具：忽略下方开关，只运行选定的工具。" />
+                                           Text="混合最优：下方开关生效，所有勾选的工具都会尝试，采纳体积最小的结果。指定单一工具：下方开关失效并置灰，只运行选定的工具（勾选状态会保留，切回混合最优后继续生效）。" />
 
                                 <CheckBox x:Name="ChkJpegli" Content="jpegli（首选，libjxl 现代 JPEG 编码器）" Margin="0,4" IsChecked="{Binding JpegliEnabled}" />
                                 <CheckBox x:Name="ChkJpegTran" Content="MozJPEG (jpegtran)（次选）" Margin="0,4" IsChecked="{Binding JpegTranEnabled}" />
@@ -101,7 +102,12 @@
                     <GroupBox Header="文件保存" Padding="10" Margin="0,0,0,10">
                         <StackPanel>
                             <CheckBox x:Name="ChkRemoveOriginal" Content="压缩后剔除原文件（用压缩文件替换原文件，保持名称不变）" Margin="0,4"
-                                      IsChecked="{Binding RemoveOriginal}" />
+                                      IsChecked="{Binding RemoveOriginal}"
+                                      Checked="ChkRemoveOriginal_Toggled"
+                                      Unchecked="ChkRemoveOriginal_Toggled" />
+                            <CheckBox x:Name="ChkRecycleBin" Content="剔除的原文件放入回收站（可从回收站还原）" Margin="20,2,0,4"
+                                      IsChecked="{Binding RemoveOriginalToRecycleBin}"
+                                      IsEnabled="{Binding RemoveOriginal, Mode=OneWay}" />
                             <CheckBox x:Name="ChkPreserveDates" Content="保留文件修改时间" Margin="0,4"
                                       IsChecked="{Binding PreserveDates}" />
                             <CheckBox x:Name="ChkPreservePerms" Content="保留文件权限" Margin="0,4"
@@ -113,7 +119,7 @@
                         <StackPanel>
                             <CheckBox x:Name="ChkConvertJpeg" Content="转换后另存为同名 .jpg（质量沿用 JPEG 质量）" Margin="0,4"
                                       IsChecked="{Binding ConvertToJpegEnabled}" />
-                            <CheckBox x:Name="ChkConvertJpegRemoveOriginal" Content="转换后删除原文件" Margin="0,4"
+                            <CheckBox x:Name="ChkConvertJpegRemoveOriginal" Content="转换后删除原文件（按上方回收站设置处理）" Margin="0,4"
                                       IsChecked="{Binding ConvertToJpegRemoveOriginal}"
                                       IsEnabled="{Binding ConvertToJpegEnabled, Mode=OneWay}" />
                             <CheckBox x:Name="ChkConvertJpegSubdir" Content="输出到原目录下的 jpg-tran 子目录" Margin="0,4"

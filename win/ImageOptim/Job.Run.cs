@@ -71,6 +71,11 @@ public sealed partial class Job
                 lock (_lock) { _isDone = true; }
                 if (input.Type == FileType.Bmp || input.Type == FileType.Webp)
                     SetError("BMP/WebP 没有无损优化工具，请先在偏好设置中开启「将 PNG/BMP/WebP 转换为 JPEG」");
+                else if (input.Type == FileType.Jpeg &&
+                         _prefs.JpegToolMode == JpegToolMode.Guetzli && _prefs.JpegOptimMaxQuality < 80)
+                    // 契约要求 Guetzli 的 JpegOptimMaxQuality >= 80，否则这条 when 不成立 → 空工具链。
+                    // 只说"工具都已被禁用"会让人去翻工具列表，实际要改的是有损压缩里的 JPEG 质量。
+                    SetError("已选择「仅使用 Guetzli」，但它要求 JPEG 质量不低于 80，请在有损压缩设置中提高质量");
                 else
                     SetError("所有必要的工具都已在偏好设置中禁用");
                 Cleanup();

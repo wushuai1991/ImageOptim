@@ -24,9 +24,27 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: 缓存 NuGet 包
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('win/**/*.csproj', 'win/ImageOptim.sln') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
       # 契约文件（shared/toolchain.json）与两端实现的一致性检查
       - name: 校验工具链契约
         run: python scripts/check-toolchain.py .
+
+      # 12 个工具的下载与解包每次都要几十秒；download-tools.ps1 对已存在的目标文件
+      # 直接 [Skip]，所以缓存命中时这一步等于空跑。key 跟着脚本走，改版本/改哈希即失效。
+      - name: 缓存优化工具二进制
+        uses: actions/cache@v4
+        with:
+          path: win/ImageOptim/Tools
+          key: ${{ runner.os }}-tools-${{ hashFiles('win/tools/download-tools.ps1') }}
+          restore-keys: |
+            ${{ runner.os }}-tools-
 
       - name: 下载图片优化工具
         shell: powershell
@@ -90,36 +108,68 @@ jobs:
           path: win/ImageOptim/bin/Release/net8.0-windows/win-x64/publish/
           retention-days: 3
 
-      - name: Delete old exe from release
+      # ---- 以下三步只在打 tag 时执行 ----
+      # GitHub Release 必须挂在一个 tag 上，所以"每次 push main 都出 release"只能靠自动生成
+      # tag，会制造大量垃圾 tag；这里选择 tag 驱动：push 到 main 只验编译，打 v* 才发版。
+      - name: 打包发布物（EXE + Tools/）
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: powershell
+        run: |
+          $publish = "win/ImageOptim/bin/Release/net8.0-windows/win-x64/publish"
+          # Tools/ 必须与 EXE 同级：Worker.ToolDirectory() 读的是 AppContext.BaseDirectory\Tools，
+          # 只发单个 EXE 的话用户下载后任何工具都调不起来，等于发了个空壳。
+          Compress-Archive -Path (Join-Path $publish '*') -DestinationPath "ImageOptim-win-x64.zip" -Force
+          Get-Item "ImageOptim-win-x64.zip" |
+            Select-Object Name, @{N='Size(KB)';E={[math]::Round($_.Length/1KB,1)}}
+
+      - name: 创建 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          files: ImageOptim-win-x64.zip
+          generate_release_notes: true
+          # 两个 workflow 会往同一个 release 里放附件，所以这里只写"与平台无关"的说明，
+          # 具体哪个平台出了什么，以下方 Assets 列表为准。
+          body: |
+            免安装产物见下方 Assets：
+
+            - `ImageOptim-win-x64.zip` — Windows x64（自包含，无需安装 .NET）。
+              解压后请保持 `ImageOptim.exe` 与 `Tools/` 目录**同级**再运行——优化工具都是外部进程，
+              单独拿走 EXE 是跑不起来的。
+            - `ImageOptim-macos-<arch>.dmg` — macOS。CI 只做 ad-hoc 签名、未公证，
+              首次打开需在 Finder 里右键 → 打开（或 `xattr -dr com.apple.quarantine`）。
+          draft: false
+          prerelease: false
+
+      # 发布成功后再清理：顺序反了的话，新 release 可能在裁剪时还没创建，导致多留一个。
+      # 只处理 v* tag（本流程产出的形状），其他 release 一律不动。
+      # 注意：删除 release 不会删除对应的 git tag，tag 会继续保留（回滚/追溯用）。
+      - name: 清理旧 Release（仅保留最新 2 个）
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const { owner, repo } = context.repo;
+            const keep = 2;
+
             const releases = await github.paginate(github.rest.repos.listReleases, {
               owner, repo, per_page: 100
             });
 
-            // 只在"确实带 .exe 附件"的 release 之间做保留计数。
-            // 原实现按全局顺序 releases.data.slice(keepCount) 截断，会把其他平台
-            // （例如以后的 macOS）的 release 也当成本次发布的旧版本，连带删掉它们的 .exe 附件。
-            const winReleases = releases.filter((r) =>
-              (r.assets || []).some((a) => a.name.endsWith('.exe'))
-            );
+            const ours = releases
+              .filter((r) => (r.tag_name || '').startsWith('v'))
+              .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
-            // 保留最新的 N 个 Windows release，删除其 exe 附件
-            const keepCount = 2;
-            const obsolete = winReleases.slice(keepCount);
-
-            for (const release of obsolete) {
-              for (const asset of release.assets.filter((a) => a.name.endsWith('.exe'))) {
-                await github.rest.repos.deleteReleaseAsset({
-                  owner, repo, asset_id: asset.id
-                });
-                console.log(`Deleted: ${asset.name} from release ${release.tag_name}`);
-              }
+            for (const release of ours.slice(keep)) {
+              await github.rest.repos.deleteRelease({
+                owner, repo, release_id: release.id
+              });
+              console.log(`Deleted release ${release.tag_name}（git tag 保留）`);
             }
 
             console.log(
-              `Windows releases with exe assets: ${winReleases.length}, kept: ${Math.min(keepCount, winReleases.length)}`
+              `v* releases: ${ours.length}, kept: ${Math.min(keep, ours.length)}`
             );

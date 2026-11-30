@@ -19,13 +19,31 @@ jobs:
   build-macos:
     name: 编译 macOS App
     runs-on: macos-latest
-    timeout-minutes: 90
+    # 打 tag 时会额外做一次 Release 构建 + 打包，Debug 那轮仍保留做验证
+    timeout-minutes: 120
+    # 发版需要创建 release / 上传附件
+    permissions:
+      contents: write
 
     steps:
       - name: 检出代码（含全部 submodule）
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      # oxipng / pngquant / svgcleaner 的依赖图不小，缓存 crate 索引与下载缓存，
+      # 只省网络与解包，不缓存 target 目录（它建在 $(PROJECT_TEMP_DIR) 里，
+      # 跨 Xcode 版本 restore 出半成品会让 xcodebuild 误判增量，得不偿失）。
+      - name: 缓存 Cargo 依赖
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
 
       - name: 显示 Xcode 版本
         run: xcodebuild -version
@@ -125,3 +143,83 @@ jobs:
         if: always()
         run: |
           find imageoptim/build -name "*.app" -maxdepth 4 -print 2>/dev/null || true
+
+      # ---- 以下四步只在打 tag 时执行（发版）----
+      # 上面的 Debug 构建 + 测试对所有触发都跑；发版另起一次 Release 构建，
+      # 两者的产物目录不同，互不干扰。
+      - name: 编译 Release（发版用）
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -quiet \
+            -project imageoptim/ImageOptim.xcodeproj \
+            -scheme ImageOptim \
+            -configuration Release \
+            ARCHS=$(uname -m) \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tail -200
+
+      - name: 定位 .app 并做 ad-hoc 签名
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          # 不硬编码产物路径：用 showBuildSettings 拿到真实 BUILT_PRODUCTS_DIR，
+          # 拿不到再退回 find（工程没用 workspace，SYMROOT 通常落在 imageoptim/build）。
+          PRODUCTS_DIR=$(xcodebuild -project imageoptim/ImageOptim.xcodeproj \
+            -scheme ImageOptim -configuration Release -showBuildSettings 2>/dev/null \
+            | awk -F' = ' '/^ *BUILT_PRODUCTS_DIR = /{print $2; exit}')
+          APP="${PRODUCTS_DIR:-}/ImageOptim.app"
+          if [ ! -d "$APP" ]; then
+            APP=$(find imageoptim/build -maxdepth 4 -name "ImageOptim.app" -type d | head -1)
+          fi
+          [ -d "$APP" ] || { echo "::error::找不到 ImageOptim.app"; exit 1; }
+          echo "APP=$APP" >> "$GITHUB_ENV"
+
+          # CI 上没有 Developer ID 证书：用 ad-hoc 签名。arm64 上完全未签名的二进制
+          # 会被内核直接拒绝，ad-hoc 至少让包在本机能启动；代价是没有公证，
+          # 用户首次打开需要右键→打开（发行说明里已写明）。
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --strict --verbose=2 "$APP"
+          codesign -dv "$APP" 2>&1 | head -5
+
+      - name: 制作 DMG
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          STAGE=$(mktemp -d)
+          cp -R "$APP" "$STAGE/"
+          # 拖到 Applications 的惯用入口
+          ln -s /Applications "$STAGE/Applications"
+          DMG="ImageOptim-macos-$(uname -m).dmg"
+          hdiutil create -volname ImageOptim -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+          ls -lh "$DMG"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+
+      - name: 上传 DMG 到 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="$GITHUB_REF_NAME"
+          # Windows 那个 workflow 在同一个 tag 上也会建 release，两边并发：
+          # 谁先到谁建，另一个只负责上传。抢建失败（422）时等几秒重试。
+          for i in 1 2 3 4 5; do
+            if gh release view "$TAG" >/dev/null 2>&1; then break; fi
+            if gh release create "$TAG" --title "$TAG" --generate-notes >/dev/null 2>&1; then
+              echo "已创建 release $TAG"
+              break
+            fi
+            echo "第 $i 次创建 release 未成功，5 秒后重试"
+            sleep 5
+          done
+
+          gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" "$DMG" --clobber
+          echo "当前附件："
+          gh release view "$TAG" --json assets --jq '.assets[].name'

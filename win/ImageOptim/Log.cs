@@ -20,6 +20,9 @@ internal static class Log
 
     public static void Warn(string message) => Write("WARN", message);
 
+    /// <summary>日志文件路径，供崩溃提示告诉用户去哪里找详情。</summary>
+    public static string LogFilePath => LogPath;
+
     public static void Info(string message) => Write("INFO", message);
 
     private static void Write(string level, string message)

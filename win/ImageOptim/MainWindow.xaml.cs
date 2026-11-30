@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -64,15 +67,62 @@ public partial class MainWindow : Window
         if (e.Data.GetDataPresent(DataFormats.FileDrop))
         {
             var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
-            var (proceed, preScanned) = await ConfirmAddPathsAsync(paths);
-            if (!proceed)
-                return;
-
-            if (preScanned != null)
-                _files.AddScannedFiles(preScanned.Files);
-            else
-                _files.AddPaths(paths);
+            await AddPathsAsync(paths);
         }
+    }
+
+    /// <summary>拖放 / 粘贴 / 文件对话框共用的添加入口：先扫描确认，再走批量添加。</summary>
+    private async Task AddPathsAsync(string[] paths)
+    {
+        var (proceed, preScanned) = await ConfirmAddPathsAsync(paths);
+        if (!proceed)
+            return;
+
+        if (preScanned != null)
+            _files.AddScannedFiles(preScanned.Files);
+        else
+            _files.AddPaths(paths);
+    }
+
+    /// <summary>
+    /// Ctrl+V 恒为可执行。
+    /// 这里故意不查剪贴板：CanExecute 会被 CommandManager 在焦点/输入/选区变化时反复 requery，
+    /// 而读剪贴板是跨进程 OleGetClipboard 调用（还可能被占用而抛 COMException），
+    /// 放进 CanExecute 会让整个界面的输入响应变慢。真正的判断放在 Executed 里做一次。
+    /// </summary>
+    private void Paste_CanExecute(object sender, CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = true;
+        e.Handled = true;
+    }
+
+    /// <summary>Ctrl+V：把剪贴板里复制的文件/文件夹加入列表。</summary>
+    private async void Paste_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        e.Handled = true;
+
+        string[] paths;
+        try
+        {
+            if (!Clipboard.ContainsFileDropList())
+            {
+                // 剪贴板里是文本/图片等其它内容，静默忽略，不打扰用户
+                Log.Info("Ctrl+V 忽略：剪贴板中不是文件列表");
+                return;
+            }
+            paths = Clipboard.GetFileDropList().Cast<string>().ToArray();
+        }
+        catch (Exception ex)
+        {
+            // 典型原因：剪贴板被其他进程占用（CLIPBRD_E_CANT_OPEN）
+            Log.Warn($"读取剪贴板文件列表失败: {ex.Message}");
+            return;
+        }
+
+        if (paths.Length == 0)
+            return;
+
+        await AddPathsAsync(paths);
     }
 
     /// <summary>
@@ -120,16 +170,23 @@ public partial class MainWindow : Window
             Filter = "图片文件|*.png;*.jpg;*.jpeg;*.gif;*.svg|所有文件|*.*",
         };
         if (dialog.ShowDialog() == true)
-        {
-            var (proceed, preScanned) = await ConfirmAddPathsAsync(dialog.FileNames);
-            if (!proceed)
-                return;
+            await AddPathsAsync(dialog.FileNames);
+    }
 
-            if (preScanned != null)
-                _files.AddScannedFiles(preScanned.Files);
-            else
-                _files.AddPaths(dialog.FileNames);
-        }
+    /// <summary>
+    /// 选择文件夹加入列表（递归子目录，扫描/阈值确认与拖入文件夹完全同一条路径）。
+    /// 用 .NET 8 起 WPF 自带的 OpenFolderDialog；不要用 WinForms 的 FolderBrowserDialog，
+    /// 那需要额外开启 UseWindowsForms。
+    /// </summary>
+    private async void BrowseFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "选择要优化的图片文件夹",
+            Multiselect = true,
+        };
+        if (dialog.ShowDialog() == true)
+            await AddPathsAsync(dialog.FolderNames);
     }
 
     private void Stop_Click(object sender, RoutedEventArgs e)
@@ -164,6 +221,54 @@ public partial class MainWindow : Window
         _prefs.Save();
         Topmost = _prefs.WindowTopmost;
         UpdateStatusBar();
+    }
+
+    /// <summary>双击行：在资源管理器中打开所在目录并选中该文件。</summary>
+    private void FileRow_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not DataGridRow row || row.Item is not JobItem item)
+            return;
+
+        e.Handled = true;
+        RevealInExplorer(item.FilePath);
+    }
+
+    /// <summary>
+    /// 调用 explorer.exe /select 定位文件。
+    /// 文件已被外部程序删除（或优化过程被中断）时退回打开所在目录，都找不到才提示。
+    /// </summary>
+    private void RevealInExplorer(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    // /select 必须和路径写在同一个参数里，且引号只包住路径本身：
+                    // 写成 "/select,path" 整体加引号时 explorer 会丢弃该参数，直接打开"文档"。
+                    Arguments = $"/select,\"{path}\"",
+                    UseShellExecute = true,
+                });
+                return;
+            }
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+            {
+                Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+                return;
+            }
+
+            MessageBox.Show(this, $"文件已不存在：\n{path}", "无法定位文件",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            // 资源管理器被策略禁用、路径过长等情况不应该让应用崩溃
+            Log.Warn($"在资源管理器中定位文件失败 {path}: {ex.Message}");
+        }
     }
 
     private void UpdateStatusBar()

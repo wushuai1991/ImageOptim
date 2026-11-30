@@ -139,6 +139,8 @@ public sealed partial class Job
             return SaveConvertedFile(fileToSave);
 
         string tempToCleanup = fileToSave.Path;
+        string? backupPath = null;
+        bool originalRemoved = false;
         try
         {
             var dir = System.IO.Path.GetDirectoryName(FilePath)!;
@@ -158,10 +160,10 @@ public sealed partial class Job
                 return true;
             }
 
-            // 剔除原文件：覆盖原文件，保持名称不变（需备份以便回退）
+            // 剔除原文件：先用原文件生成回退备份，再按设置决定"进回收站"还是"直接覆盖"
 
             // 备份原文件到应用私有目录（不再往用户图片目录里丢 .bak）
-            string backupPath = BackupStore.NewBackupPath(FilePath);
+            backupPath = BackupStore.NewBackupPath(FilePath);
             File.Copy(FilePath, backupPath, overwrite: false);
             lock (_lock)
             {
@@ -169,21 +171,32 @@ public sealed partial class Job
                     _revertFile = new ImageFile(backupPath, original.ByteSize, original.Type);
             }
 
-            // 保留原文件时间
+            // 时间戳必须在动原文件之前采集：走回收站时原文件被删除，顶上来的新文件创建时间是"现在"
             var creation = File.GetCreationTime(FilePath);
             var modified = File.GetLastWriteTime(FilePath);
 
-            // 若目标是只读，先清除只读属性以允许覆盖
-            try
+            // 两条落盘路径：
+            //   a) 回收站（RemoveOriginalToRecycleBin，默认开）：原文件移入回收站，再把优化结果搬到原路径。
+            //      误操作可从回收站还原；代价是新文件重新继承目录 ACL，只读等属性也不保留（时间戳仍按设置恢复）。
+            //   b) 直接覆盖：MoveFileEx 原子替换，保留原文件 ACL 与创建时间，但原内容不可恢复。
+            // 回收站不可用（网络盘/非 NTFS/组策略禁用）时 FileTrash 内部退回永久删除，此时靠私有备份兜底回退。
+            originalRemoved = _prefs.RemoveOriginalToRecycleBin &&
+                              FileTrash.Delete(FilePath, toRecycleBin: true);
+
+            if (!originalRemoved)
             {
-                var attrs = File.GetAttributes(FilePath);
-                if ((attrs & FileAttributes.ReadOnly) == FileAttributes.ReadOnly)
-                    File.SetAttributes(FilePath, attrs & ~FileAttributes.ReadOnly);
-            }
-            catch (Exception ex)
-            {
-                // 清只读失败通常紧跟着替换失败，记下来便于定位"保存失败"的真实原因
-                Log.Warn($"清除只读属性失败 {FilePath}: {ex.Message}");
+                // 原文件还在：清掉只读属性才能覆盖
+                try
+                {
+                    var attrs = File.GetAttributes(FilePath);
+                    if ((attrs & FileAttributes.ReadOnly) == FileAttributes.ReadOnly)
+                        File.SetAttributes(FilePath, attrs & ~FileAttributes.ReadOnly);
+                }
+                catch (Exception ex)
+                {
+                    // 清只读失败通常紧跟着替换失败，记下来便于定位"保存失败"的真实原因
+                    Log.Warn($"清除只读属性失败 {FilePath}: {ex.Message}");
+                }
             }
 
             // 用优化结果原子替换原文件
@@ -212,6 +225,20 @@ public sealed partial class Job
         catch (Exception ex)
         {
             Log.Warn($"保存失败: {FilePath}: {ex.Message}");
+
+            // 原文件已经进了回收站、优化结果却没搬过来：从备份还原，避免原路径上"文件凭空消失"
+            if (originalRemoved && backupPath != null && !File.Exists(FilePath))
+            {
+                try
+                {
+                    File.Copy(backupPath, FilePath, overwrite: true);
+                    Log.Info($"保存失败后已从备份还原原文件: {FilePath}");
+                }
+                catch (Exception restoreEx)
+                {
+                    Log.Warn($"从备份还原原文件失败 {FilePath}: {restoreEx.Message}");
+                }
+            }
             return false;
         }
         finally
@@ -246,8 +273,8 @@ public sealed partial class Job
 
             if (_prefs.ConvertToJpegRemoveOriginal)
             {
-                try { File.Delete(FilePath); }
-                catch (Exception ex) { Log.Warn($"删除原文件失败: {ex.Message}"); }
+                // 与"剔除原文件"共用同一个回收站开关，避免一处可恢复、一处直接删干净
+                FileTrash.Delete(FilePath, _prefs.RemoveOriginalToRecycleBin);
             }
 
             lock (_lock)

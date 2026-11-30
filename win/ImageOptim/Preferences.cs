@@ -65,6 +65,13 @@ public sealed class Preferences
     public bool PreserveDates { get; set; } = true;
     public bool RemoveOriginal { get; set; } = true;
 
+    /// <summary>
+    /// 剔除原文件时把原文件移入回收站（默认开），而不是直接覆盖。
+    /// 关掉则沿用旧行为：用 MoveFileEx 原子覆盖原文件（保留原 ACL/创建时间，但原内容不可恢复）。
+    /// 只对"需要删除用户文件"的两处生效：覆盖原文件、格式转换后删除原文件。
+    /// </summary>
+    public bool RemoveOriginalToRecycleBin { get; set; } = true;
+
     // 格式转换（PNG/BMP → JPEG）：输出另存同名 .jpg，质量复用 JpegOptimMaxQuality
     public bool ConvertToJpegEnabled { get; set; }
     /// <summary>转换后是否删除原文件（默认保留）。</summary>

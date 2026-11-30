@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 
 namespace ImageOptim;
 
@@ -11,6 +12,7 @@ public partial class PrefsWindow : Window
         InitializeComponent();
         _prefs = prefs;
         DataContext = prefs;
+        UpdateJpegToolCheckboxState();
     }
 
     private void Ok_Click(object sender, RoutedEventArgs e)
@@ -30,11 +32,61 @@ public partial class PrefsWindow : Window
             _prefs.JpegTranStripAll = true;
         }
 
+        // 「仅使用 Guetzli」模式下，上面的联动不会触发（它只看 GuetzliEnabled 勾选框），
+        // 而契约（shared/toolchain.json）要求 JpegOptimMaxQuality >= 80 才会把 Guetzli 加进工具链；
+        // 质量滑块最低 30，于是会得到"空工具链"，运行时只报一句"工具都已被禁用"。
+        // 这里按勾选 Guetzli 时的同一口径把质量抬到 85，并明确告诉用户改了什么。
+        if (_prefs.JpegToolMode == JpegToolMode.Guetzli && _prefs.JpegOptimMaxQuality < 85)
+        {
+            _prefs.JpegOptimMaxQuality = 85;
+            _prefs.JpegTranStripAll = true;
+            MessageBox.Show(
+                this,
+                "已选择「仅使用 Guetzli」。Guetzli 要求 JPEG 质量不低于 80，\n已自动把 JPEG 质量提高到 85%。",
+                "JPEG 质量已调整",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+
         DialogResult = true;
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         DialogResult = false;
+    }
+
+    /// <summary>模式切到"仅使用某个工具"时，四个 JPEG 勾选框置灰（它们不再参与决策）。</summary>
+    private void CmbJpegMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => UpdateJpegToolCheckboxState();
+
+    /// <summary>
+    /// 同步四个 JPEG 工具勾选框的可用状态。
+    /// 契约里 jpeg 段是按 mode 分支的：单选模式下只认 mode，对应的 Enabled 布尔被完全忽略，
+    /// 但界面一直可勾选，容易让人误以为"取消勾选 jpegli 就不会跑 jpegli"。
+    /// 置灰只是 UI 限制，勾选值本身保留，切回混合最优后继续生效。
+    /// </summary>
+    private void UpdateJpegToolCheckboxState()
+    {
+        // SelectionChanged 可能在 InitializeComponent 期间、DataContext 绑定之前触发
+        if (_prefs == null || ChkJpegli == null)
+            return;
+
+        bool enabled = _prefs.JpegToolMode == JpegToolMode.Best;
+        ChkJpegli.IsEnabled = enabled;
+        ChkJpegTran.IsEnabled = enabled;
+        ChkJpegOptim.IsEnabled = enabled;
+        ChkGuetzli.IsEnabled = enabled;
+    }
+
+    /// <summary>
+    /// 「剔除原文件」关掉时，回收站子选项置灰。
+    /// Preferences 没有实现 INotifyPropertyChanged，IsEnabled 的单向绑定只会在加载时求值一次，
+    /// 用户当场取消勾选时不会跟着变，所以在这里手动联动。
+    /// </summary>
+    private void ChkRemoveOriginal_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (ChkRecycleBin != null)
+            ChkRecycleBin.IsEnabled = ChkRemoveOriginal.IsChecked == true;
     }
 }

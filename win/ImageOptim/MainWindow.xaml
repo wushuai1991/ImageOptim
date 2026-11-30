@@ -12,7 +12,26 @@
     <Window.Resources>
         <local:StatusToSymbolConverter x:Key="StatusSymbol" />
         <local:StatusToBrushConverter x:Key="StatusBrush" />
+
+        <!-- 图标按钮：内容只放一个 Segoe MDL2 Assets 字形，文字一律走 ToolTip（悬停显示） -->
+        <Style x:Key="IconButton" TargetType="Button">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
     </Window.Resources>
+
+    <!-- Ctrl+V：把资源管理器里复制的文件/文件夹贴入列表（ApplicationCommands.Paste 自带该手势） -->
+    <Window.CommandBindings>
+        <CommandBinding Command="ApplicationCommands.Paste"
+                        Executed="Paste_Executed"
+                        CanExecute="Paste_CanExecute" />
+    </Window.CommandBindings>
 
     <Grid>
         <Grid.RowDefinitions>
@@ -24,7 +43,7 @@
         <!-- 顶部提示栏 -->
         <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
             <StackPanel Margin="16,14" Orientation="Horizontal">
-                <TextBlock x:Name="DropHintText" Text="将图片文件或文件夹拖放到此处，或点击下方按钮选择文件"
+                <TextBlock x:Name="DropHintText" Text="将图片文件或文件夹拖放到此处（或在资源管理器里复制文件后按 Ctrl+V），也可点击右下角按钮添加文件或文件夹"
                            FontSize="13" Foreground="#555555" VerticalAlignment="Center" />
             </StackPanel>
         </Border>
@@ -86,6 +105,8 @@
                 <Style TargetType="DataGridRow">
                     <Setter Property="MinHeight" Value="30" />
                     <Setter Property="ToolTip" Value="{Binding StatusText}" />
+                    <!-- 双击行：在资源管理器中打开所在目录并选中该文件 -->
+                    <EventSetter Event="MouseDoubleClick" Handler="FileRow_MouseDoubleClick" />
                 </Style>
             </DataGrid.RowStyle>
         </DataGrid>
@@ -101,13 +122,31 @@
                 <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="#333333"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
 
+                <!-- 字形含义（Segoe MDL2 Assets）：E8E5 打开文件 / E8B7 文件夹 / E71A 停止 /
+                     E72C 刷新 / E74D 删除 / E7A7 撤销 / E713 设置 -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="添加文件" Click="BrowseFiles_Click" Padding="12,6" Margin="0,0,8,0" />
-                    <Button Content="停止" Click="Stop_Click" Padding="12,6" Margin="0,0,8,0" />
-                    <Button Content="重新优化" Click="StartAgain_Click" Padding="12,6" Margin="0,0,8,0" />
-                    <Button Content="清除已完成" Click="ClearComplete_Click" Padding="12,6" Margin="0,0,8,0" />
-                    <Button Content="回退" Click="Revert_Click" Padding="12,6" Margin="0,0,8,0" />
-                    <Button Content="偏好设置" Click="ShowPrefs_Click" Padding="12,6" />
+                    <!-- 图标按钮没有可见文字，ToolTip 负责鼠标提示，AutomationProperties.Name 负责读屏 -->
+                    <Button Style="{StaticResource IconButton}" Content="&#xE8E5;"
+                            ToolTip="添加文件" AutomationProperties.Name="添加文件"
+                            Click="BrowseFiles_Click" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE8B7;"
+                            ToolTip="添加文件夹（含子目录）" AutomationProperties.Name="添加文件夹"
+                            Click="BrowseFolder_Click" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE71A;"
+                            ToolTip="停止正在进行的优化" AutomationProperties.Name="停止"
+                            Click="Stop_Click" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE72C;"
+                            ToolTip="重新优化（按住 Alt 只重跑已优化的文件）" AutomationProperties.Name="重新优化"
+                            Click="StartAgain_Click" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE74D;"
+                            ToolTip="清除已完成的条目" AutomationProperties.Name="清除已完成"
+                            Click="ClearComplete_Click" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE7A7;"
+                            ToolTip="回退到优化前的原图（依赖备份，直接覆盖当前文件）" AutomationProperties.Name="回退"
+                            Click="Revert_Click" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE713;"
+                            ToolTip="偏好设置" AutomationProperties.Name="偏好设置"
+                            Click="ShowPrefs_Click" />
                 </StackPanel>
             </Grid>
         </Border>
