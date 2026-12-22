@@ -96,10 +96,9 @@ public sealed partial class Job
     /// <summary>
     /// 用 <paramref name="source"/> 的内容原子替换 <paramref name="destination"/>。
     /// 同卷时 <see cref="File.Move(string, string, bool)"/> 走 MoveFileEx(MOVEFILE_REPLACE_EXISTING)，
-    /// 是元数据级原子操作，不会出现"复制到一半崩溃导致原图被截断"的窗口；
-    /// 跨卷时 .NET 内部会退化为复制+删除，行为与原实现等价。
+    /// 是元数据级原子操作，不会出现"复制到一半崩溃导致原图被截断"的窗口。
     /// </summary>
-    private static void ReplaceFile(string source, string destination)
+    internal static void ReplaceFile(string source, string destination)
     {
         try
         {
@@ -108,11 +107,24 @@ public sealed partial class Job
         }
         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
         {
-            // 兜底：极端情况下（如跨卷、目标被占用）退回复制覆盖
-            Log.Info($"原子替换失败，回退为复制覆盖: {ex.Message}");
+            // 兜底：极端情况下（如跨卷、目标被占用）退化为"先落到目标目录再替换"
+            Log.Info($"原子替换失败，回退为同目录中转后替换: {ex.Message}");
         }
 
-        File.Copy(source, destination, overwrite: true);
+        // 兜底路径同样不能直接 File.Copy 覆盖目标：写一半失败会截断用户原图，
+        // 正是 OPT-03 要消灭的窗口。中转文件必须落在目标所在目录（同卷才能原子 Move）。
+        var staging = destination + ".imageoptim.tmp";
+        try
+        {
+            File.Copy(source, staging, overwrite: true);
+            File.Move(staging, destination, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(staging);
+            throw;
+        }
+
         TryDelete(source);
     }
 
@@ -163,7 +175,7 @@ public sealed partial class Job
             // 剔除原文件：先用原文件生成回退备份，再按设置决定"进回收站"还是"直接覆盖"
 
             // 备份原文件到应用私有目录（不再往用户图片目录里丢 .bak）
-            backupPath = BackupStore.NewBackupPath(FilePath);
+            backupPath = BackupStore.Default.NewBackupPath(FilePath);
             File.Copy(FilePath, backupPath, overwrite: false);
             lock (_lock)
             {

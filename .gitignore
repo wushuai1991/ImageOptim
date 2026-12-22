@@ -161,6 +161,10 @@ zopfli-png/build/
 win/ImageOptim/bin/
 win/ImageOptim/obj/
 win/ImageOptim/Tools/
+win/ImageOptim.Tests/bin/
+win/ImageOptim.Tests/obj/
+# 测试与本地工具产生的临时输出
+TestResults/
 *.user
 *.suo
 

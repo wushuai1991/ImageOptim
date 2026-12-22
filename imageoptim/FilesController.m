@@ -423,7 +423,7 @@ static NSArray<NSString *> *IMStatusObservedKeys(void) {
                                                        options:@{ NSPasteboardURLReadingFileURLsOnlyKey: @YES }];
         [self setRow:row];
         if ([urls count]) {
-            [self performSelectorInBackground:@selector(addURLs:) withObject:urls];
+            [self addURLsInBackground:urls];
         }
     }
 
@@ -479,7 +479,17 @@ static NSArray<NSString *> *IMStatusObservedKeys(void) {
 
 - (void)addURLsBelowSelection:(NSArray<NSURL *> *)paths {
     [self setRow:[self selectionIndex]];
-    [self performSelectorInBackground:@selector(addURLs:) withObject:paths];
+    [self addURLsInBackground:paths];
+}
+
+/// 统一的"后台批量添加"入口：GCD + 显式 autorelease pool。
+/// 原来三处直接 performSelectorInBackground:，既无编译期检查也无自动释放池，大目录拖入时内存峰值偏高。
+- (void)addURLsInBackground:(NSArray<NSURL *> *)urls {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        @autoreleasepool {
+            [self addURLs:urls];
+        }
+    });
 }
 
 - (BOOL)addPaths:(NSArray<NSString *> *)paths {
@@ -551,7 +561,10 @@ static NSArray<NSString *> *IMStatusObservedKeys(void) {
         }
     }
 
-    [self performSelectorOnMainThread:@selector(addJobObjects:) withObject:toAdd waitUntilDone:NO];
+    // 回到主线程批量插入（等价于 performSelectorOnMainThread:waitUntilDone:NO，但可编译期检查）
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self addJobObjects:toAdd];
+    });
 
     return allOK;
 }

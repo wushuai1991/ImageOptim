@@ -194,7 +194,9 @@
 
         [self setFileOptimized:newFile];
         // 转换是最后一步，直接用它作为"最佳工具"名字，避免体积变大时被 updateBestToolName 判为无收益
-        [self performSelectorOnMainThread:@selector(setBestToolName:) withObject:toolname waitUntilDone:NO];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self setBestToolName:toolname];
+        });
     }
     return YES;
 }
@@ -219,7 +221,10 @@
                 newFile.path.path);
         if (isSmaller) {
             [self setFileOptimized:newFile];
-            [self performSelectorOnMainThread:@selector(updateBestToolName:) withObject:[[ToolStats alloc] initWithName:toolname oldSize:oldSize newSize:newSize] waitUntilDone:NO];
+            ToolStats *stats = [[ToolStats alloc] initWithName:toolname oldSize:oldSize newSize:newSize];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self updateBestToolName:stats];
+            });
             changed = YES;
         }
     }

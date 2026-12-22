@@ -11,12 +11,17 @@
 @implementation JpegtranWorker
 
 - (NSInteger)settingsIdentifier {
-    return strip;
+    return strip * 2 + progressive;
 }
 
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults file:(Job *)aFile {
+    return [self initWithDefaults:defaults progressive:NO file:aFile];
+}
+
+- (instancetype)initWithDefaults:(NSUserDefaults *)defaults progressive:(BOOL)wantProgressive file:(Job *)aFile {
     if (self = [super initWithFile:aFile]) {
         strip = [defaults boolForKey:@"JpegTranStripAll"];
+        progressive = wantProgressive;
     }
     return self;
 }
@@ -29,6 +34,10 @@
     [args insertObject:temp.path atIndex:1];
 
     [args insertObject:@"-optimize" atIndex:0];
+    if (progressive) {
+        // 无损：只改变熵编码/扫描组织方式，不触碰 DCT 系数
+        [args insertObject:@"-progressive" atIndex:0];
+    }
     [args insertObject:@"-copy" atIndex:0];
     [args insertObject:strip ? @"none" : @"all" atIndex:1];
 
@@ -57,7 +66,7 @@
 
     if (!ok) return NO;
 
-    return [job setFileOptimized:[file tempCopyOfPath:temp] toolName:@"MozJPEG"];
+    return [job setFileOptimized:[file tempCopyOfPath:temp] toolName:progressive ? @"MozJPEG progressive" : @"MozJPEG"];
 }
 
 - (BOOL)parseLine:(NSString *)line {

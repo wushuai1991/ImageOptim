@@ -31,6 +31,11 @@ public static class Toolchain
         public List<Condition> Unless { get; set; } = new();
         /// <summary>加入后置位的状态位，目前只有 lossyConverted。</summary>
         public List<string> SetFlags { get; set; } = new();
+        /// <summary>
+        /// 可用平台，默认 [windows, macos]。只有一个元素表示平台专有——
+        /// 另一端的工厂里不应登记该 id（由 scripts/check-toolchain.py 强制）。
+        /// </summary>
+        public List<string>? Platforms { get; set; }
     }
 
     public sealed class Condition
@@ -58,6 +63,9 @@ public static class Toolchain
     };
 
     private static readonly Lazy<Spec> CachedSpec = new(LoadSpec);
+
+    /// <summary>已解析的双端契约。测试与诊断用（读文件本身走 <c>scripts/check-toolchain.py</c>）。</summary>
+    public static Spec Contract => CachedSpec.Value;
 
     private static Spec LoadSpec()
     {
@@ -197,6 +205,7 @@ public static class Toolchain
 
             "jpegli" => new JpegliWorker(job, prefs),
             "jpegtran" => new JpegtranWorker(job, prefs),
+            "jpegtran_progressive" => new JpegtranWorker(job, prefs, progressive: true),
             "jpegoptim" => new JpegoptimWorker(job, prefs),
             "guetzli" => new GuetzliWorker(job, prefs),
 
@@ -204,7 +213,7 @@ public static class Toolchain
             "gifsicle_interlaced" => new GifsicleWorker(job, interlace: true, 100),
             "gifsicle_lossy" => new GifsicleWorker(job, interlace: false, prefs.GifQuality),
 
-            "svgo" => new SvgoWorker(job, prefs.LossyEnabled),
+            // svgo 是 macOS 专有工具（无 Windows 二进制），契约里带 platforms: ["macos"]
             "svgcleaner" => new SvgcleanerWorker(job, prefs.LossyEnabled),
 
             "jpegconvert" => new JpegConvertWorker(job, prefs),

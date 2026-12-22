@@ -101,7 +101,15 @@
             }
         }
         if ([paths count]) {
-            [filesController performSelectorInBackground:@selector(addPaths:) withObject:paths];
+            // 用 GCD 替代 performSelectorInBackground:：后者不做编译期检查（改方法名只能运行时崩），
+            // 也不建 autorelease pool —— 拖入大目录时批量添加的临时对象会堆到线程退出才释放。
+            FilesController *controller = filesController;
+            NSArray<NSString *> *pathsToAdd = paths;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                @autoreleasepool {
+                    [controller addPaths:pathsToAdd];
+                }
+            });
         }
     }
     return YES;

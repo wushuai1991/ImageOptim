@@ -218,6 +218,9 @@
     }
 
     NSURL *targetURL = [self availableJpegURLInDirectory:directory];
+    if (!targetURL) {
+        return NO;
+    }
 
     // 临时文件通常与目标不同卷，move 失败时退化为复制 + 删除
     if (![fm moveItemAtURL:convertedFile.path toURL:targetURL error:&error]) {
@@ -249,11 +252,14 @@
 }
 
 /// 与原文件同名的 .jpg；已被占用时追加 " 2"、" 3"…
+/// 全部候选都被占用时返回 nil（调用方报错），不再退回随机文件名——
+/// 随机名会把"重名"变成"静默生成一个不可预测的文件名"，且下一次转换仍会撞名。
 - (NSURL *)availableJpegURLInDirectory:(NSURL *)directory {
     NSString *baseName = [[filePath lastPathComponent] stringByDeletingPathExtension];
     NSFileManager *fm = [NSFileManager defaultManager];
 
-    for (NSInteger i = 1; i < 1000; i++) {
+    static const NSInteger maxAttempts = 100000;
+    for (NSInteger i = 1; i < maxAttempts; i++) {
         NSString *name = i == 1
             ? [baseName stringByAppendingPathExtension:@"jpg"]
             : [[NSString stringWithFormat:@"%@ %ld", baseName, (long)i] stringByAppendingPathExtension:@"jpg"];
@@ -263,7 +269,8 @@
         }
     }
 
-    return [directory URLByAppendingPathComponent:[NSString stringWithFormat:@"%@ %u.jpg", baseName, arc4random_uniform(100000)]];
+    IOWarn(@"Gave up finding a free .jpg name for %@ in %@ after %ld attempts", baseName, directory.path, (long)maxAttempts);
+    return nil;
 }
 
 - (void)setNooptStatus {

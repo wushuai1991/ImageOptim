@@ -17,15 +17,15 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: 安装 .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '8.0.x'
 
       - name: 缓存 NuGet 包
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ hashFiles('win/**/*.csproj', 'win/ImageOptim.sln') }}
@@ -36,10 +36,19 @@ jobs:
       - name: 校验工具链契约
         run: python scripts/check-toolchain.py .
 
+      # 纯逻辑单测（结果缓存原子写/修剪、批量集合通知语义、契约解析），不依赖下载工具
+      - name: 运行单元测试
+        shell: powershell
+        run: |
+          dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj `
+            -c Release `
+            -p:DownloadTools=false `
+            --logger "console;verbosity=normal"
+
       # 12 个工具的下载与解包每次都要几十秒；download-tools.ps1 对已存在的目标文件
       # 直接 [Skip]，所以缓存命中时这一步等于空跑。key 跟着脚本走，改版本/改哈希即失效。
       - name: 缓存优化工具二进制
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: win/ImageOptim/Tools
           key: ${{ runner.os }}-tools-${{ hashFiles('win/tools/download-tools.ps1') }}
@@ -102,7 +111,7 @@ jobs:
             Select-Object FullName, @{N='Size(KB)';E={[math]::Round($_.Length/1KB,1)}}
 
       - name: 上传免安装 EXE 产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ImageOptim-win-x64-portable
           path: win/ImageOptim/bin/Release/net8.0-windows/win-x64/publish/
@@ -124,7 +133,7 @@ jobs:
 
       - name: 创建 Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
@@ -144,16 +153,20 @@ jobs:
           prerelease: false
 
       # 发布成功后再清理：顺序反了的话，新 release 可能在裁剪时还没创建，导致多留一个。
-      # 只处理 v* tag（本流程产出的形状），其他 release 一律不动。
-      # 注意：删除 release 不会删除对应的 git tag，tag 会继续保留（回滚/追溯用）。
-      - name: 清理旧 Release（仅保留最新 2 个）
+      #
+      # 只删**本平台自己的附件**，不删整条 release。原因：双端共用同一条 v* release
+      # （同一 tag 下同时挂 ImageOptim-win-x64.zip 与 ImageOptim-macos-<arch>.dmg），
+      # 删整条会把 macOS 的 dmg 一起带走；两个 job 并发操作同一 release 时，
+      # 删除和上传还可能互相撞车。release 与 git tag 一律保留（可回滚/可追溯）。
+      - name: 清理旧 Release 里的 Windows 附件（保留最新 2 个）
         if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const { owner, repo } = context.repo;
             const keep = 2;
+            const ownAsset = /^ImageOptim-win-/;
 
             const releases = await github.paginate(github.rest.repos.listReleases, {
               owner, repo, per_page: 100
@@ -163,13 +176,21 @@ jobs:
               .filter((r) => (r.tag_name || '').startsWith('v'))
               .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
+            let removed = 0;
             for (const release of ours.slice(keep)) {
-              await github.rest.repos.deleteRelease({
-                owner, repo, release_id: release.id
-              });
-              console.log(`Deleted release ${release.tag_name}（git tag 保留）`);
+              for (const asset of release.assets || []) {
+                if (!ownAsset.test(asset.name)) {
+                  console.log(`跳过 ${release.tag_name}/${asset.name}（不是 Windows 产物）`);
+                  continue;
+                }
+                await github.rest.repos.deleteReleaseAsset({
+                  owner, repo, asset_id: asset.id
+                });
+                console.log(`Deleted asset ${release.tag_name}/${asset.name}`);
+                removed++;
+              }
             }
 
             console.log(
-              `v* releases: ${ours.length}, kept: ${Math.min(keep, ours.length)}`
+              `v* releases: ${ours.length}, kept: ${Math.min(keep, ours.length)}, assets removed: ${removed}`
             );

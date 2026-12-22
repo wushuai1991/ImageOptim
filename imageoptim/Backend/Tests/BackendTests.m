@@ -58,10 +58,16 @@
     XCTAssertFalse([f isFailed]);
     XCTAssertFalse([f isStoppable]);
 
-    XCTAssertLessThan(1, 2);
-    XCTAssertLessThan([size integerValue], [origSize integerValue]);
-    XCTAssertLessThanOrEqual(1, 2);
-    XCTAssertLessThanOrEqual([size integerValue], 5552);
+    // 只断言"性质"，不锁死具体字节数：工具升级、换架构（arm64/x86_64）、改默认工具链都会让
+    // 绝对值漂移，写死 5552 会天天误报。
+    NSInteger optimizedSize = [size integerValue];
+    NSInteger originalSize = [origSize integerValue];
+
+    XCTAssertLessThan(optimizedSize, originalSize, @"optimized file should be smaller than the original");
+    XCTAssertGreaterThan(optimizedSize, 0, @"optimized file must not be empty");
+
+    // 原图是固定 fixture，至少要省下 5%，否则说明工具链根本没跑起来（而不是"配置导致效果差"）
+    XCTAssertLessThanOrEqual(optimizedSize * 100, originalSize * 95, @"optimized file should save at least 5%%");
 
     XCTAssertTrue([f canRevert]);
 

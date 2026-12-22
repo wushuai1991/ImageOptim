@@ -97,7 +97,7 @@ static BOOL statusBarCachedSelectable = NO;
     NSArray<NSURL *> *urls = [pboard readObjectsForClasses:@[ [NSURL class] ]
                                                   options:@{ NSPasteboardURLReadingFileURLsOnlyKey: @YES }];
     if ([urls count] > 0) {
-        [filesController performSelectorInBackground:@selector(addURLs:) withObject:urls];
+        [filesController addURLsInBackground:urls];
     }
 }
 
@@ -263,7 +263,11 @@ static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name,
     [credits setString:@""];
 
     // this creates and sets the text for textview
-    [self performSelectorInBackground:@selector(loadCreditsHTML:) withObject:nil];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        @autoreleasepool {
+            [self loadCreditsHTML:nil];
+        }
+    });
     [credits addObserver:self forKeyPath:@"effectiveAppearance" options:0 context:nil];
 }
 

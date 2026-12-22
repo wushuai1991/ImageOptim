@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Windows 端单元测试。只覆盖不依赖 UI 线程的纯逻辑：
+    ResultsCache（原子写 / 修剪 / 哈希）、BulkObservableCollection（批量通知语义，
+    曾因多元素 Add 通知导致 WPF 崩溃）、Toolchain（契约解析）。
+    需要 net8.0-windows + UseWPF 是因为被测项目本身是 WPF 应用。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>ImageOptim.Tests</AssemblyName>
+    <RootNamespace>ImageOptim.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ImageOptim\ImageOptim.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -29,6 +29,8 @@ for _stream in (sys.stdout, sys.stderr):
 VALID_TYPES = {"png", "jpeg", "gif", "svg", "bmp", "webp"}
 VALID_FLAGS = {"lossyEnabled", "noLossyYet"}
 NUMERIC_OPS = {"gt", "lt", "gte", "lte"}
+VALID_PLATFORMS = {"windows", "macos"}
+DEFAULT_PLATFORMS = ["windows", "macos"]
 
 # 契约里的工具 id -> macOS 侧对应的 Worker 类（None 表示 macOS 尚未实现）
 MACOS_WORKER = {
@@ -40,6 +42,7 @@ MACOS_WORKER = {
     "zopfli": "ZopfliWorker",
     "jpegli": None,  # macOS 没有 jpegli
     "jpegtran": "JpegtranWorker",
+    "jpegtran_progressive": "JpegtranWorker",
     "jpegoptim": "JpegoptimWorker",
     "guetzli": "GuetzliWorker",
     "gifsicle": "GifsicleWorker",
@@ -94,7 +97,24 @@ def load_macos_workers(workers_dir: Path) -> set[str]:
     return {p.stem for p in workers_dir.glob("*Worker.m")}
 
 
-def check_condition(cond: dict, where: str, props: set[str], modes: set[str]) -> None:
+def load_macos_pref_names(macos_dir: Path) -> set[str]:
+    """从 macOS 源码里提取 NSUserDefaults 键名（boolForKey:/integerForKey: 的字面量）。
+
+    平台专有工具（如 platforms: ["macos"]）的条件用的是 macOS 自己的偏好键，
+    不能在 Windows 的 Preferences.cs 里查，否则会把"平台差异"误报成错误。
+    """
+    if not macos_dir.is_dir():
+        err(f"找不到目录 {macos_dir}")
+        return set()
+    keys: set[str] = set()
+    for path in macos_dir.rglob("*.m"):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        keys.update(re.findall(r'(?:bool|integer|float|double)ForKey:@"(\w+)"', text))
+    return keys
+
+
+def check_condition(cond: dict, where: str, props: set[str], mac_prefs: set[str],
+                    modes: set[str], platforms: list[str]) -> None:
     kinds = [k for k in ("pref", "flag", "mode") if k in cond]
     if len(kinds) != 1:
         err(f"{where}: 条件必须且只能有 pref/flag/mode 之一，实际 {sorted(cond)}")
@@ -106,13 +126,19 @@ def check_condition(cond: dict, where: str, props: set[str], modes: set[str]) ->
         return
 
     if kinds[0] == "mode":
+        if "windows" not in platforms:
+            warn(f"{where}: {platforms} 专有工具用了 Windows 专有的 JpegToolMode 条件")
         if cond["mode"] not in modes:
             err(f"{where}: 未知 JpegToolMode '{cond['mode']}'，允许 {sorted(modes)}")
         return
 
     name = cond["pref"]
-    if name not in props:
-        err(f"{where}: 偏好项 '{name}' 在 Preferences.cs 里不存在")
+    if "windows" in platforms:
+        if name not in props:
+            err(f"{where}: 偏好项 '{name}' 在 Preferences.cs 里不存在")
+    elif name not in mac_prefs:
+        err(f"{where}: 偏好项 '{name}' 在 macOS 源码的 NSUserDefaults 键里找不到")
+
     for op in cond:
         if op in ("pref", "value"):
             continue
@@ -139,6 +165,7 @@ def main() -> int:
     props, modes = load_pref_names(root / "win/ImageOptim/Preferences.cs")
     factory_ids = load_csharp_factory_ids(root / "win/ImageOptim/Toolchain.cs")
     mac_workers = load_macos_workers(root / "imageoptim/Backend/Workers")
+    mac_prefs = load_macos_pref_names(root / "imageoptim")
 
     types = spec.get("types") or {}
     if not types:
@@ -164,23 +191,42 @@ def main() -> int:
             if not tool.get("name"):
                 err(f"{where}: 缺少 name")
 
+            platforms = tool.get("platforms") or DEFAULT_PLATFORMS
+            if not isinstance(platforms, list) or not platforms:
+                err(f"{where}: platforms 必须是非空数组，实际 {platforms!r}")
+                platforms = DEFAULT_PLATFORMS
+            else:
+                unknown = [p for p in platforms if p not in VALID_PLATFORMS]
+                if unknown:
+                    err(f"{where}: platforms 里有未知平台 {unknown}，允许 {sorted(VALID_PLATFORMS)}")
+                platforms = [p for p in platforms if p in VALID_PLATFORMS]
+
             when = tool.get("when") or []
             unless = tool.get("unless") or []
             if not when and not unless:
                 warn(f"{where}: when/unless 都为空，该工具会无条件加入")
 
             for c in when + unless:
-                check_condition(c, where, props, modes)
+                check_condition(c, where, props, mac_prefs, modes, platforms)
 
             for flag in tool.get("setFlags") or []:
                 if flag != "lossyConverted":
                     err(f"{where}: 未知 setFlags '{flag}'（目前只支持 lossyConverted）")
 
-            # Windows 工厂登记
-            if tid not in factory_ids:
-                err(f"{where}: Windows Toolchain.Create() 里没有登记该 id")
+            # Windows 工厂登记：只在 Windows 支持的平台上要求登记
+            if "windows" in platforms:
+                if tid not in factory_ids:
+                    err(f"{where}: Windows Toolchain.Create() 里没有登记该 id")
+            elif tid in factory_ids:
+                err(f"{where}: 该工具声明为 {platforms} 专有，但 Windows Toolchain.Create() 仍登记了它")
 
             # macOS 对应实现
+            if "macos" not in platforms:
+                if MACOS_WORKER.get(tid):
+                    err(f"{where}: 该工具声明为 {platforms} 专有，但脚本 MACOS_WORKER 里仍映射了 "
+                        f"{MACOS_WORKER[tid]}")
+                continue
+
             if tid not in MACOS_WORKER:
                 warn(f"{where}: 未在脚本的 MACOS_WORKER 映射里登记，跳过 macOS 覆盖检查")
             else:

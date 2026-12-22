@@ -128,18 +128,24 @@ public abstract class Worker
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
 
+        // stdin 也异步写：进程提前退出或管道缓冲写满时，同步 Write 会把当前线程卡在这里，
+        // 连取消和超时判断都进不去（此时 stdout 的异步读还在跑，但主流程已被堵死）。
+        var stdinWrite = Task.CompletedTask;
         if (stdinData != null)
         {
-            try
+            stdinWrite = Task.Run(() =>
             {
-                process.StandardInput.Write(stdinData);
-                process.StandardInput.Close();
-            }
-            catch (Exception ex)
-            {
-                // 若进程已退出，写 stdin 会失败；这本身不算错误，但能解释"工具没输出"
-                Log.Info($"写入 stdin 失败 pid={SafePid(process)}: {ex.Message}");
-            }
+                try
+                {
+                    process.StandardInput.Write(stdinData);
+                    process.StandardInput.Close();
+                }
+                catch (Exception ex)
+                {
+                    // 若进程已退出，写 stdin 会失败；这本身不算错误，但能解释"工具没输出"
+                    Log.Info($"写入 stdin 失败 pid={SafePid(process)}: {ex.Message}");
+                }
+            });
         }
 
         if (!process.WaitForExit(effectiveTimeoutMs))
@@ -156,6 +162,10 @@ public abstract class Worker
         // 等待流读取完成（有硬性上限，防止流永远不关闭时永久等待）
         try { Task.WaitAll(new Task[] { stdout, stderr }, 5000); }
         catch (Exception ex) { Log.Info($"等待输出流完成失败: {ex.Message}"); }
+
+        // stdin 写入收尾：进程退出后管道关闭，写入会立即失败返回，这里只是避免提前 Dispose
+        try { stdinWrite.Wait(2000); }
+        catch (Exception ex) { Log.Info($"等待 stdin 写入收尾失败: {ex.Message}"); }
 
         string output = "";
         if (stdout.IsCompletedSuccessfully) output += stdout.Result;

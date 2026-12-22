@@ -52,11 +52,9 @@ public sealed class Preferences
     public bool PngOutRemoveChunks { get; set; } = true;
     public bool ZopfliEnabled { get; set; } = true;
     public bool GifsicleEnabled { get; set; } = true;
-    // svgo 上游从未提供 Windows 单文件 exe（release 资产只有 svgo.browser.js，需 Node 运行），
-    // 下载源已 404 且在 download-tools.ps1 里标为 Unavailable。默认关掉，避免新用户
-    // 默认就开着一个永远启动不起来的工具（SVG 侧由 svgcleaner 覆盖）。
-    // 契约（shared/toolchain.json）里的 svgo 条目保留，macOS 端仍在使用。
-    public bool SvgoEnabled { get; set; } = false;
+    // svgo 是 macOS 专有工具：上游从未提供 Windows 单文件 exe（release 资产只有
+    // svgo.browser.js，需 Node 运行），因此 Windows 侧整体移除（偏好项、Worker、下载段），
+    // SVG 侧由 svgcleaner 覆盖。契约里该条目带 "platforms": ["macos"]。
     public bool SvgcleanerEnabled { get; set; } = true;
     public bool GuetzliEnabled { get; set; } = false;
 
@@ -155,7 +153,7 @@ public sealed class Preferences
             result.Add("jpg"); result.Add("jpeg");
         }
         if (GifsicleEnabled) { result.Add("gif"); }
-        if (SvgoEnabled || SvgcleanerEnabled) { result.Add("svg"); }
+        if (SvgcleanerEnabled) { result.Add("svg"); }
         return result;
     }
 

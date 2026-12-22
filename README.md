@@ -77,10 +77,13 @@ Upgrade procedure for a submodule:
   When upgrading, print the new hash and update the variable in the same commit.
 * **Windows tools** — `win/tools/download-tools.ps1` downloads every tool and verifies a pinned
   SHA-256 before extracting (`-UpdateLock` prints the new hashes for a deliberate upgrade).
-  Two tools are unavailable on Windows and are skipped by the script:
-  * `pngcrush` — the upstream Windows zip (`pmt.sourceforge.io/pngcrush/pngcrush-1.8.13-win64.zip`)
-    is gone; `PngCrush2Enabled` already defaults to `false`.
-  * `svgo` — upstream never shipped a Windows executable (the v3 release only contains
-    `svgo.browser.js`, which needs Node.js). `SvgoEnabled` therefore defaults to `false` on Windows;
-    SVG optimization is covered by `svgcleaner`. The `svgo` entry stays in the toolchain contract
-    because macOS still uses it.
+  * `pngcrush` — sourced from SourceForge's canonical file endpoint
+    (`downloads.sourceforge.net/project/pmt/pngcrush-executables/1.8.11/pngcrush_1_8_11_w64.exe`).
+    The previously used `pmt.sourceforge.io/pngcrush-1.8.13-win64.zip` never existed in that form
+    and returned 404 for years; 1.8.11 is the latest published win64 build and ships as a raw
+    `.exe` (not a zip). SHA-256 pinned in the script.
+  * `svgo` — **macOS-only**. Upstream never shipped a Windows executable (v3 releases only contain
+    `svgo.browser.js`, which needs Node.js), so the Windows side has no preference, worker or
+    download entry at all; SVG optimization there is covered by `svgcleaner`. The contract keeps
+    the `svgo` entry with `"platforms": ["macos"]`, and `scripts/check-toolchain.py` rejects
+    re-registering it in `win/ImageOptim/Toolchain.cs`.

@@ -47,6 +47,9 @@ typedef struct {
 - (BOOL)addPaths:(NSArray<NSString *> *)paths;
 - (BOOL)addURLs:(NSArray<NSURL *> *)paths filesOnly:(BOOL)t;
 
+/// 后台批量添加（GCD + autorelease pool），供拖放 / Finder 服务 / 粘贴菜单共用
+- (void)addURLsInBackground:(NSArray<NSURL *> *)urls;
+
 - (void)moveObjectsInArrangedObjectsFromIndexes:(NSIndexSet *)indexSet
                                         toIndex:(NSUInteger)insertIndex;
 - (NSUInteger)rowsAboveRow:(NSUInteger)row inIndexSet:(NSIndexSet *)indexSet;

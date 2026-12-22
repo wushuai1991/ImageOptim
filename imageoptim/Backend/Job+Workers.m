@@ -180,7 +180,12 @@
             lossyConverted = YES;
         }
         if ([defs boolForKey:@"JpegOptimEnabled"]) [worker_list addObject:[[JpegoptimWorker alloc] initWithDefaults:defs file:self]];
-        if ([defs boolForKey:@"JpegTranEnabled"]) [worker_list addObject:[[JpegtranWorker alloc] initWithDefaults:defs file:self]];
+        if ([defs boolForKey:@"JpegTranEnabled"]) {
+            // baseline 与 progressive 两个无损变体并行竞争：大图上 progressive 通常再省 2~8%，
+            // 小图上它可能略大，但采纳规则是"谁小谁赢"，所以不会比单跑 baseline 更差。
+            [worker_list addObject:[[JpegtranWorker alloc] initWithDefaults:defs file:self]];
+            [worker_list addObject:[[JpegtranWorker alloc] initWithDefaults:defs progressive:YES file:self]];
+        }
         break;
     case FILETYPE_GIF:
         if ([defs boolForKey:@"GifsicleEnabled"]) {

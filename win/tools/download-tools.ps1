@@ -155,27 +155,25 @@ $tools = @(
         Sha256 = "0e77cfd844f9a25ee10c7bc4fef145a0a855e3be61f9ce0e1893c27a604dab81"
     },
     @{
-        # No usable Windows binary upstream (verified 2026-10-21):
-        #   - pngcrush 1.8.13 win64 package on SourceForge returns 404;
-        #   - svgo v3.3.2 only ships svgo.browser.js, there has never been a svgo-win.exe
-        #     (it needs Node.js).
-        # Both are optional tools, so mark them Unavailable and skip them instead of
-        # burning 6 network retries on every build. Restore Urls + Sha256 once a working
-        # Windows binary exists.
+        # pngcrush 1.8.13 never existed in the SourceForge files section (the old
+        # pmt.sourceforge.io/pngcrush-1.8.13-win64.zip URL 404'd). 1.8.11 is the latest
+        # published win64 build and is distributed as a raw .exe, not a zip.
+        # Verified 2026-11-30: 447488 bytes, PE32+ x86-64, SHA-256 pinned below.
+        # downloads.sourceforge.net is the canonical file endpoint (returns the binary,
+        # not an HTML interstitial); the fallback serves the identical bytes.
         Name = "pngcrush"
         File = "pngcrush.exe"
-        Urls = @()
-        IsZip = $true
-        Unavailable = $true
-    },
-    @{
-        Name = "svgo"
-        File = "svgo.exe"
-        Urls = @()
+        Urls = @(
+            "https://downloads.sourceforge.net/project/pmt/pngcrush-executables/1.8.11/pngcrush_1_8_11_w64.exe",
+            "https://master.dl.sourceforge.net/project/pmt/pngcrush-executables/1.8.11/pngcrush_1_8_11_w64.exe?viasf=1"
+        )
         IsZip = $false
-        Unavailable = $true
+        Sha256 = "196f868188f2393dbea39d331402c7b0debc5192e30cd0185fd32c0739bfdb65"
     }
 )
+# NOTE: svgo is intentionally absent. Upstream never shipped a Windows single-file
+# executable (v3 releases only contain svgo.browser.js and require Node.js), so svgo
+# is macOS-only. Do not re-add a download entry without a real Windows binary.
 
 function Get-Sha256([string]$path) {
     return (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -187,11 +185,6 @@ foreach ($tool in $tools) {
     $target = Join-Path $Destination $tool.File
     if (Test-Path $target) {
         Write-Host "[Skip] $($tool.Name) already exists: $target"
-        continue
-    }
-
-    if ($tool.ContainsKey('Unavailable') -and $tool.Unavailable) {
-        Write-Host "[Skip] $($tool.Name) has no usable Windows binary upstream (optional tool)"
         continue
     }
 
@@ -290,7 +283,8 @@ if ($integrityFailures.Count -gt 0) {
 }
 
 # Required tools: missing any of these breaks core PNG/JPEG optimization, so fail the build.
-# Other tools (zopflipng/pngcrush/svgo, etc.) are optional enhancements; missing ones only warn.
+# Other tools (zopflipng/pngcrush, etc.) are optional enhancements; missing ones only warn.
+# (svgo is macOS-only and intentionally not downloaded here.)
 $requiredTools = @(
     "oxipng.exe",    # core PNG lossless
     "pngquant.exe",  # core PNG lossy

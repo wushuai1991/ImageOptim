@@ -61,7 +61,7 @@ public sealed partial class Job
             }
 
             // 备份已完成使命，清掉避免积压
-            BackupStore.Remove(revertFile.Path);
+            BackupStore.Default.Remove(revertFile.Path);
 
             SetStatus("noopt", 6, "已还原到原始文件");
             return true;

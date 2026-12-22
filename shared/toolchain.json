@@ -9,7 +9,8 @@
     "flag.lossyEnabled": "有损压缩总开关",
     "flag.noLossyYet": "本文件尚未执行过有损工具（保证每种文件类型只跑一次有损）",
     "mode": "JpegToolMode 取值，用于 JPEG 单选模式",
-    "setFlags": "加入该工具后置位的状态位"
+    "setFlags": "加入该工具后置位的状态位",
+    "platforms": "该工具可用的平台（默认 [\"windows\", \"macos\"]）；只列一个表示平台专有，另一端不应登记该 id"
   },
   "platformDeviations": {
     "note": "各平台在契约之外【有意保留】的差异。接入契约时不要顺手抹平，先确认产品意图。",
@@ -17,12 +18,14 @@
       "level 递增：hasBeenRunBefore 为真时 level++，重新优化会尝试更高档位（影响 oxipng/pngcrush/pngout/zopfli 的档位参数，也影响下面的抑制规则）",
       "工具抑制：level < 4 且启用 zopfli 时跳过 pngout；level < 2 且启用 oxipng 时跳过 pngcrush",
       "Guetzli 额外要求 !hasBeenRunBefore，Windows 只看 lossyConverted",
+      "无损 JPEG 额外跑一个 jpegtran -progressive 变体与 baseline 版本并行竞争（体积最小者胜，不会变差）",
       "有损工具直接放进 runFirst 串行队列，不依赖 Worker 的 makesNonOptimizingModifications 标记",
       "没有 jpegli 工具；Zopfli 用 alternativeStrategy（重新优化时改策略）"
     ],
     "win": [
       "无 level 递增，也无基于 level 的工具抑制",
-      "有 jpegli（libjxl 的现代 JPEG 编码器），macOS 没有"
+      "有 jpegli（libjxl 的现代 JPEG 编码器），macOS 没有",
+      "没有 svgo：上游无 Windows 单文件 exe（需 Node），Windows 侧不登记该 id"
     ]
   },
   "types": {
@@ -83,6 +86,12 @@
         "when": [{ "mode": "MozJpeg" }]
       },
       {
+        "id": "jpegtran_progressive",
+        "name": "MozJPEG progressive",
+        "note": "与上面的 baseline 变体并行竞争：大图通常再省 2~8%，小图可能略大，采纳规则仍是体积最小者胜",
+        "when": [{ "mode": "MozJpeg" }]
+      },
+      {
         "id": "jpegoptim",
         "name": "JpegOptim",
         "when": [{ "mode": "JpegOptim" }]
@@ -118,6 +127,15 @@
       {
         "id": "jpegtran",
         "name": "MozJPEG",
+        "when": [
+          { "mode": "Best" },
+          { "pref": "JpegTranEnabled" }
+        ]
+      },
+      {
+        "id": "jpegtran_progressive",
+        "name": "MozJPEG progressive",
+        "note": "与上面的 baseline 变体并行竞争，见 platformDeviations",
         "when": [
           { "mode": "Best" },
           { "pref": "JpegTranEnabled" }
@@ -172,6 +190,8 @@
       {
         "id": "svgo",
         "name": "SVGO",
+        "platforms": ["macos"],
+        "note": "Windows 侧无可用二进制（上游只发布 svgo.browser.js，需 Node 运行），已从 Windows 侧整体移除",
         "when": [{ "pref": "SvgoEnabled" }]
       },
       {
