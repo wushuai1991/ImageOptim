@@ -132,7 +132,7 @@
                             <CheckBox x:Name="ChkLowPriority" Content="低优先级运行（后台模式）" Margin="0,4"
                                       IsChecked="{Binding RunLowPriority}" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <TextBlock Text="并发文件数：" VerticalAlignment="Center" />
+                                <TextBlock Text="并发文件数（重启生效）：" VerticalAlignment="Center" />
                                 <TextBox x:Name="TxtConcurrent" Width="60" Text="{Binding RunConcurrentFiles}" Margin="8,0,0,0" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

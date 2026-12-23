@@ -15,6 +15,9 @@ public sealed class FilesController
     private readonly Preferences _prefs;
     private readonly HashSet<string> _seenPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, JobItem> _jobByPath = new(StringComparer.OrdinalIgnoreCase);
+    // 状态栏增量统计：item -> 它当前的贡献值。所有访问都在 UI 线程。
+    private readonly Dictionary<JobItem, StatusContribution> _contributions = new();
+    private StatusTotals _statusTotals;
 
     public BulkObservableCollection<JobItem> Items { get; } = new();
 
@@ -89,7 +92,12 @@ public sealed class FilesController
     {
         _queue.AddDirectory(dir, foundFiles =>
         {
-            Application.Current.Dispatcher.BeginInvoke(() =>
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null)
+                return Task.CompletedTask;
+            // 用同步 Invoke 等 UI 线程真正把条目加入并 Job 入队后再结束扫描任务，
+            // 否则扫描任务先 EndActive 会提前触发 QueueFinished / IsBusy=false。
+            dispatcher.Invoke(() =>
             {
                 var batch = new List<JobItem>();
                 foreach (var f in foundFiles)
@@ -102,6 +110,7 @@ public sealed class FilesController
                 if (batch.Count > 0)
                     UpdateStoppableState();
             });
+            return Task.CompletedTask;
         });
     }
 
@@ -119,10 +128,55 @@ public sealed class FilesController
 
         var job = _queue.AddFile(full);
         var item = new JobItem(job);
-        // 条目状态变化（在 UI 线程触发）时通知外部，供状态栏按需重算
-        item.PropertyChanged += (_, _) => ItemsChanged?.Invoke();
+        _contributions[item] = StatusContribution.From(item);
+        StatusContribution.Apply(ref _statusTotals, _contributions[item], adding: true);
+        // 条目状态变化（在 UI 线程触发）时更新增量统计并通知外部
+        item.PropertyChanged += (_, _) => OnItemPropertyChanged(item);
         _jobByPath[full] = item;
         return item;
+    }
+
+    private void OnItemPropertyChanged(JobItem item)
+    {
+        if (_contributions.TryGetValue(item, out var previous))
+        {
+            var updated = StatusContribution.From(item);
+            if (previous.Bytes != updated.Bytes ||
+                previous.Optimized != updated.Optimized || previous.Counted != updated.Counted ||
+                previous.Busy != updated.Busy)
+            {
+                StatusContribution.Apply(ref _statusTotals, previous, adding: false);
+                StatusContribution.Apply(ref _statusTotals, updated, adding: true);
+                _contributions[item] = updated;
+            }
+        }
+        ItemsChanged?.Invoke();
+    }
+
+    private void UnregisterItem(JobItem item)
+    {
+        if (_contributions.TryGetValue(item, out var contribution))
+        {
+            StatusContribution.Apply(ref _statusTotals, contribution, adding: false);
+            _contributions.Remove(item);
+        }
+    }
+
+    /// <summary>状态栏读取的 O(1) 统计快照（仅最大值被移除时惰性重算一次）。</summary>
+    public StatusTotals GetStatusTotals()
+    {
+        if (_statusTotals.MaxDirty)
+        {
+            double max = 0;
+            foreach (var c in _contributions.Values)
+            {
+                if (c.Counted && c.Fraction > max)
+                    max = c.Fraction;
+            }
+            _statusTotals.MaxOptimizedFraction = max;
+            _statusTotals.MaxDirty = false;
+        }
+        return _statusTotals;
     }
 
     public void StopSelected(IEnumerable<JobItem> selected)
@@ -158,6 +212,7 @@ public sealed class FilesController
         var toRemove = Items.Where(i => i.IsDone).ToList();
         foreach (var item in toRemove)
         {
+            UnregisterItem(item);
             item.Detach();
             _seenPaths.Remove(item.FilePath);
             _jobByPath.Remove(item.FilePath);
@@ -178,8 +233,11 @@ public sealed class FilesController
     {
         foreach (var item in Items)
         {
+            // 先停止（取消外部进程/阻止排队中的任务继续执行），再清理资源
+            item.Job.Stop();
             item.Detach();
             item.Job.Cleanup();
+            _contributions.Remove(item);
         }
     }
 }

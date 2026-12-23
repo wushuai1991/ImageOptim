@@ -49,6 +49,7 @@ public sealed class JobQueue
     /// <summary>将已存在的 Job 重新入队执行（用于「重新优化」）。</summary>
     public void Requeue(Job job)
     {
+        var runId = job.BeginQueued();
         Task.Run(async () =>
         {
             BeginActive();
@@ -56,11 +57,15 @@ public sealed class JobQueue
             await _fileSemaphore.WaitAsync().ConfigureAwait(false);
             try
             {
+                // 等待期间可能已被停止或被新一次入队替代，旧任务直接退出
+                if (!job.IsRunCurrent(runId))
+                    return;
+
                 // job.Start() 是长时间同步阻塞（内部会跑多个外部进程，彼此并行但受
                 // _processBudget 约束）。直接在当前线程池线程上跑，并发数一调大就会把池子占满、
                 // 饿死其他排队任务；用 LongRunning 让它跑在专用线程上。
                 var budget = _processBudget;
-                await Task.Factory.StartNew(() => job.Start(budget), CancellationToken.None,
+                await Task.Factory.StartNew(() => job.StartForRun(budget, runId), CancellationToken.None,
                                             TaskCreationOptions.LongRunning, TaskScheduler.Default)
                           .ConfigureAwait(false);
             }
@@ -72,8 +77,11 @@ public sealed class JobQueue
         });
     }
 
-    /// <summary>添加一个目录扫描任务。</summary>
-    public void AddDirectory(string path, Action<IReadOnlyList<string>> onFilesFound)
+    /// <summary>
+    /// 添加一个目录扫描任务。回调需要等文件真正加入队列后再完成，
+    /// 否则 EndActive 会早于文件入队触发「队列完成」。
+    /// </summary>
+    public void AddDirectory(string path, Func<IReadOnlyList<string>, Task> onFilesFound)
     {
         Task.Run(async () =>
         {
@@ -82,7 +90,14 @@ public sealed class JobQueue
             try
             {
                 var files = ScanDirectory(path);
-                onFilesFound(files);
+                try
+                {
+                    await onFilesFound(files).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"处理扫描结果失败 {path}: {ex.Message}");
+                }
             }
             finally
             {
@@ -164,6 +179,9 @@ public sealed class JobQueue
                 continue;
             try
             {
+                // 跳过符号链接/junction，避免指向父目录时无限递归或重复扫描
+                if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                    continue;
                 ScanDirectoryInto(dir, extensions, result, stopAt, ref truncated);
             }
             catch (Exception ex)

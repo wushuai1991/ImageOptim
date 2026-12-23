@@ -31,6 +31,11 @@
     return level * 4 + removechunks * 2 + (timelimit < 60 ? 1 : 0);
 }
 
+/// Pngout 有自己的超时看门狗（timelimit 由文件大小/级别决定），不再叠加默认 5 分钟超时。
+- (NSTimeInterval)taskTimeout {
+    return 0;
+}
+
 - (BOOL)optimizeFile:(File *)file toTempPath:(NSURL *)temp {
     // uses stdout for file to force progress output to unbufferred stderr
     NSMutableArray *args = [NSMutableArray arrayWithObjects:@"-v", /*@"--",*/ file.path, @"-", nil];
@@ -108,6 +113,7 @@
     dispatch_block_cancel(watchdog);
 
     [task waitUntilExit];
+    [self cancelWatchdog];
     [commandHandle closeFile];
     [fileOutputHandle closeFile];
 

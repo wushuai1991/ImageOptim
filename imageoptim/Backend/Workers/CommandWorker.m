@@ -6,9 +6,17 @@
 
 #import "CommandWorker.h"
 #include <unistd.h>
+#include <signal.h>
+#include <stdatomic.h>
 #import "../Job.h"
 #import "../File.h"
 #import "../../log.h"
+
+@interface CommandWorker () {
+    dispatch_block_t watchdogBlock;
+}
+- (void)startWatchdog;
+@end
 
 @implementation CommandWorker {
 }
@@ -84,6 +92,51 @@
     }
 }
 
+- (NSTimeInterval)taskTimeout {
+    return 5 * 60;
+}
+
+- (void)startWatchdog {
+    [self cancelWatchdog];
+    NSTimeInterval timeout = [self taskTimeout];
+    if (timeout <= 0) {
+        return;
+    }
+
+    dispatch_queue_t timerQueue = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
+    __weak NSTask *weakTask = task;
+    NSString *workerName = [self className];
+    watchdogBlock = dispatch_block_create(0, ^{
+        NSTask *strongTask = weakTask;
+        if (!strongTask.isRunning) {
+            return;
+        }
+        IOWarn("%@ exceeded %.0fs, interrupting pid %d", workerName, timeout, strongTask.processIdentifier);
+        @try {
+            [strongTask interrupt];
+        } @catch (NSException *e) {
+            IOWarn("Interrupting %@ failed: %@", workerName, e);
+        }
+        // 宽限期后仍不退就强杀，避免 waitUntilExit 永久阻塞
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), timerQueue, ^{
+            NSTask *delayedTask = weakTask;
+            if (!delayedTask.isRunning) {
+                return;
+            }
+            IOWarn("%@ did not exit after interrupt, killing pid %d", workerName, delayedTask.processIdentifier);
+            kill(delayedTask.processIdentifier, SIGKILL);
+        });
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC)), timerQueue, watchdogBlock);
+}
+
+- (void)cancelWatchdog {
+    if (watchdogBlock) {
+        dispatch_block_cancel(watchdogBlock);
+        watchdogBlock = nil;
+    }
+}
+
 - (void)launchTask {
     @try {
         BOOL supportsQoS = [task respondsToSelector:@selector(setQualityOfService:)];
@@ -99,6 +152,8 @@
             int pid = [task processIdentifier];
             if (pid > 1) setpriority(PRIO_PROCESS, pid, PRIO_MAX / 2);
         }
+
+        [self startWatchdog];
     }
     @catch (NSException *e) {
         IOWarn("Failed to launch %@ - %@", [self className], e);
@@ -107,6 +162,7 @@
 
 - (BOOL)waitUntilTaskExit {
     [task waitUntilExit];
+    [self cancelWatchdog];
     int status = [task terminationStatus];
     if (status) {
         NSLog(@"Task %@ failed with status %d", [self className], status);
@@ -178,9 +234,13 @@
 }
 
 - (NSURL *)tempPath {
-    static int uid = 0;
-    if (uid == 0) uid = getpid() << 12;
-    NSString *filename = [NSString stringWithFormat:@"ImageOptim.%@.%x.%x.temp", [self className], (unsigned int)([Job hash] ^ [self hash]), uid++];
+    static _Atomic int uid = 0;
+    if (atomic_load(&uid) == 0) {
+        int expected = 0;
+        atomic_compare_exchange_strong(&uid, &expected, getpid() << 12);
+    }
+    int counter = atomic_fetch_add(&uid, 1);
+    NSString *filename = [NSString stringWithFormat:@"ImageOptim.%@.%x.%x.temp", [self className], (unsigned int)([Job hash] ^ [self hash]), (unsigned int)counter];
     return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:filename]];
 }
 

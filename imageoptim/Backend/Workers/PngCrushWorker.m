@@ -18,7 +18,7 @@
 }
 
 - (NSInteger)settingsIdentifier {
-    return strip;
+    return (strip ? 1 : 0) + (brute ? 2 : 0);
 }
 
 - (BOOL)optimizeFile:(File *)file toTempPath:(NSURL *)temp {

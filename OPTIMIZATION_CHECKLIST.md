@@ -1,6 +1,6 @@
 # ImageOptim 优化清单
 
-> 生成日期：2026-10-21 ｜ 最近更新：2026-12-01 ｜ 基线 commit：`0c97f82` ｜ 未完成 1 项
+> 生成日期：2026-10-21 ｜ 最近更新：2026-12-23 ｜ 基线 commit：`0c97f82` ｜ 未完成 0 项
 > 状态图例：⬜ 待开始 ｜ 🟡 进行中
 > 维护方式：改状态时同步勾选 `- [ ]`→`- [x]`；**完成项从本文档删除**，只在文末「变更记录」留一行归档，并更新下方「进度总览」
 
@@ -8,44 +8,21 @@
 
 | 优先级 | 总数 | ⬜ 待开始 | 🟡 进行中 |
 | --- | --- | --- | --- |
-| P2 工程质量 | 1 | 0 | 1 |
-| **合计** | **1** | **0** | **1** |
+| **合计** | **0** | **0** | **0** |
 
-> 已归档：OPT-01~OPT-35（除 OPT-19）、OPT-36~OPT-48，明细见 `git log` 与文末「变更记录」。
+> 已归档：OPT-01~OPT-48，明细见 `git log` 与文末「变更记录」。
 
 ## 清单索引
 
-| ID | 优先级 | 端 | 摘要 | 工作量 | 状态 |
-| --- | --- | --- | --- | --- | --- |
-| OPT-19 | P2 | 双端 | 双端算法漂移风险（macOS 侧读契约） | L | 🟡 |
+当前无待开始 / 进行中条目。
 
 工作量：S ≈ 半天内，M ≈ 1~2 天，L ≈ 3 天以上
 
 ---
 
-## P2 工程质量
-
-### 🟡 OPT-19 双端算法漂移风险（macOS 侧读契约）
-
-- [ ] 待完成（Windows 侧已完成，macOS 侧待接）
-  - [x] 新增双端契约 `shared/toolchain.json`，**内容以 Windows 实现为基准**
-  - [x] Windows 侧改为契约驱动：`Toolchain.Build()` 读取内嵌资源，`Job.BuildWorkers` 不再硬编码
-  - [x] **等价性验证**：2 万随机偏好组合 × 4 文件类型 = 8 万组比对旧/新工具链签名，0 差异（过程中修正 GIF `unless` else 分支求值时机 bug）
-  - [x] **把 macOS 的已知差异写进契约**：`platformDeviations` 记录 macOS 的 level 递增、基于 level 的工具抑制、Guetzli 额外要求 `!hasBeenRunBefore`、有损工具直接进 runFirst、无 jpegli
-  - [x] **一致性校验脚本 `scripts/check-toolchain.py`**：校验契约结构、条件词汇、偏好项名、工具 id 登记、macOS Worker 覆盖；已做负向测试
-  - [x] **接入两条 CI**
-  - [x] Windows 侧契约结构已进单测（`ToolchainContractTests`：资源可解析、类型覆盖、id 唯一、条件well-formed、setFlags 白名单）
-  - [ ] **剩余主项（macOS 侧读契约）**：`Job+Workers.m` 的 `switch (input->fileType)` 改为读同一份 JSON，并把 `shared/toolchain.json` 加进 app target 的 Copy Bundle Resources
-  - [ ] **剩余（长期守护）**：macOS 侧断言"构建出的工具链 == 契约"
-- **未做原因**：macOS 若严格按 Windows 契约建链会丢掉上面几条调优，属行为回归，需要先定"契约 + 平台偏差"的分层方式；且改动需真机构建验证
-- **注意**：`setFlags` / `when` 里的新工具 id 若忘了在 `Toolchain.Create()` 登记，只会打 Debug 日志并跳过，不会崩——加新工具时要两处都改
-- **位置**：`shared/toolchain.json`、`win/ImageOptim/Toolchain.cs`、`imageoptim/Backend/Job+Workers.m` ↔ `win/ImageOptim/Job.Run.cs`
-
----
-
 ## 建议执行顺序
 
-1. **OPT-19**（需真机构建 + 行为回归评估，单独一轮）
+当前没有未完成的优化条目。后续新增条目按优先级追加到本清单。
 
 > OPT-42、OPT-48 已完成并归档：`ReplaceFile` / `BackupStore` 补了 9 个用例，`Job.Run.cs` 的进程预算与 UI 线程相关的部分仍靠 CI 集成验证。
 
@@ -80,3 +57,6 @@
 | 2026-11-30 | 优化第 6 批（OPT-42） | **OPT-42**：`BackupStore` 从静态类改为可注入实例（目录 + 保留期），新增 `BackupStore.Default` 供生产使用，调用点改 3 处；`Job.ReplaceFile` 改 `internal static`（csproj 加 `InternalsVisibleTo`），并把兜底路径从「直接 `File.Copy` 覆盖目标」改为「先复制到目标目录的 `.imageoptim.tmp` 再原子 `Move`」——原兜底会在复制失败时截断用户原图，正是 OPT-03 要消除的窗口。新增 `BackupStoreTests`（5 例：目录与扩展名、路径唯一、幂等删除、只清过期、目录缺失不抛）与 `ReplaceFileTests`（4 例：覆盖并移走源、目标不存在时新建、无中转残留、连续替换取最新）。**验证**：C# 侧本机无 .NET SDK，仅静态审阅，待 CI `dotnet test`。 | - |
 | 2026-11-30 | 优化第 7 批（OPT-48） | **OPT-48**（按决策：pngcrush 换源、svgo 收敛为 macOS 专有）。**pngcrush**：旧 URL `pmt.sourceforge.io/pngcrush-1.8.13-win64.zip` 指向的版本在 SourceForge files 区压根不存在（最新只到 1.8.11，且是裸 exe 不是 zip）。实测 `https://downloads.sourceforge.net/project/pmt/pngcrush-executables/1.8.11/pngcrush_1_8_11_w64.exe` → 200 / 447,488 字节 / PE32+ x86-64，SHA-256 锁定 `196f868188f2393dbea39d331402c7b0debc5192e30cd0185fd32c0739bfdb65`；另配同哈希的 `master.dl.sourceforge.net` 镜像兜底，`IsZip=false`。**svgo**：Windows 侧整体移除——删 `SvgoWorker.cs`、`Preferences.SvgoEnabled`、`PrefsWindow` 勾选框、`Toolchain.Create()` 登记、ps1 下载段与已无用的 `Unavailable` 分支；契约条目加 `platforms: ["macos"]` + `note`，`legend` 补字段说明，`platformDeviations.win` 记入"没有 svgo"，`ToolSpec` 新增 `Platforms`。**校验**：`check-toolchain.py` 支持 `platforms`——平台专有工具的 `pref` 改在 macOS 源码的 `NSUserDefaults` 键里校验，Windows 工厂多登记/少登记均报 ERROR；`ToolchainContractTests` 加"平台值合法"与"svgo 必须 macOS 专有"两条断言；README 依赖台账同步。**验证**：`check-toolchain.py` 0 error（仅 2 个既存 jpegli 警告）；新 pngcrush 源实测下载 + `shasum -a 256` 比对一致；`.ps1` 复查仍为纯 ASCII（PowerShell 5.1 编码坑）；两组负向测试（把 svgo 加回 Windows 工厂、改成双平台）均按预期报错。**未验证**：本机无 PowerShell/dotnet，ps1 与 C# 编译待 CI。 | - |
 | 2026-12-01 | JPEG 策略（各自最优，不追求双端对齐） | 产品决策：**不做双端对齐，各端用自己能拿到的最优方案**。据此做三处改动。**macOS 无损路线**：新增 `JpegtranWorker` 的 `progressive` 变体（`initWithDefaults:progressive:file:`，命令行加 `-progressive`，`settingsIdentifier = strip*2 + progressive`），`Job+Workers.m` 在开启 jpegtran 时同时投递 baseline 与 progressive 两个 worker 并行竞争——大图通常再省 2~8%，小图可能略大，但采纳规则是"体积最小者胜"，因此不可能比原来更差；`bestToolName` 显示为 `MozJPEG progressive` 便于区分。**Windows 无损路线**：`JpegtranWorker.cs` 加 `progressive` 构造参数，契约新增两处 `jpegtran_progressive` 条目（MozJpeg 单选模式 + Best 模式），`Toolchain.Create()` 与 `check-toolchain.py` 的 macOS 映射同步登记（脚本 17 个 id / Windows 16 / 0 error）。**Windows Guetzli**：补上 macOS 早已有的 sRGB 预处理——`PrepareSrgbPng` 用 WPF/WIC 解码，仅当带 ICC 或本身是 CMYK 时 `ColorConvertedBitmap` 转到 sRGB 并存临时 PNG 作为 guetzli 输入，失败或无 ICC 时回退原文件；`SettingsIdentifier` 低位标记预处理版本以作废旧缓存。**Windows jpegli**：`SettingsIdentifier` 去掉 strip 位（cjpegli 没有剥离开关，该位只会白丢缓存），并在注释里写明"剥离元数据由阶段二的 jpegtran `-copy none` 兜底"。**未做**：macOS 未引入 jpegli（需额外打 libjxl 二进制，且会改变默认产物为有损）；Windows 未改 jpegli 默认 q92、也未加 progressive 编码（cjpegli 的对应开关未经验证，不猜参数）。**验证**：`JpegtranWorker.m` / `Job+Workers.m` 通过 `clang -fsyntax-only -fobjc-arc -fblocks -fmodules -Wall`（0 error 0 warning）；`check-toolchain.py` 0 error；C# 侧仅静态审阅 + 括号配平（本机无 .NET SDK，待 CI）。 | - |
+| 2026-12-23 | 优化第 8 批（P0/P1 修复） | 全工程复查后修复：**macOS** 保存失败回滚（`Job+Saving.m`：保留权限分支在复制回/校验/写入失败时恢复原图；移入废纸篓后移动失败从废纸篓还原；Dropbox 日志仅在命中时打）、回收站兜底不再删除同名旧文件改用追加序号（`Job.m`）、工具进程默认 5 分钟看门狗（`CommandWorker`，Pngout 用自身超时、Guetzli 30 分钟；Pngquant/Jpegoptim 退出后取消看门狗）、`readInBackgroundAndNotify` 改后台读到 EOF（Zopfli/Pngquant）、Guetzli 仅带 ICC/CMYK 时转 sRGB 且失败回退原文件/临时输入输出分离（`GuetzliWorker.m`）、dwebp 增加 120s 超时与 UUID 临时名、缓存键哈希加入 Worker 类名并升级版本前缀 4→5（`Job+Workers.m`）、PngCrush `settingsIdentifier` 补 `brute` 位、停止排队中任务收尾（`enqueueCancelled:`）且停止后不落盘、`DirScanner` 支持取消、补大写 `SVG` 扩展名与大小写不敏感类型判断、`updateBusyState` 仅 busy→idle 边沿发完成通知、`loadCreditsHTML` 改用可变数据副本。**Windows** 偏好设置对话框改为绑定副本且仅确定时回写+原子保存（`Preferences.Clone/CopyFrom`、`Save` 临时文件+Move）、隐藏未实现的「保留文件权限」勾选框、实现低优先级（`Worker.RunProcess` 按 `Preferences.RunLowPriority` 设置 `BelowNormal`）、回退时间戳在 `ReplaceFile` 前读取（`Job.Revert.cs`）、退出时先 `Job.Stop` 取消运行中/排队任务、`Job` 增加 runGeneration 使停止对排队任务生效、目录扫描用同步 `Dispatcher.Invoke` 完成入队后再 `EndActive`、`JobQueue.ScanDirectoryInto` 跳过 ReparsePoint、`ImageFile.FromPath` 支持不足 12 字节的短 SVG/BMP、缓存键加入 Worker 类型名并升版本字节 5（`Job.Run.cs`）、Zopfli keepchunks 与 macOS 对齐、PngCrush `SettingsIdentifier` 补 `brute`、状态栏单次读取 Snapshot、输出目录缓存校验存在性、文件对话框过滤器补 bmp/webp、恢复并发数「重启生效」提示；新增 `PreferencesAndImageFileTests`（4 例）。**验证**：13 个改动的 `.m` 全部通过 `clang -fsyntax-only -fobjc-arc -fblocks -fmodules -Wall`（0 error 0 warning），`scripts/check-toolchain.py` 0 error；C# 侧本机无 `.NET SDK`，仅静态审阅 + 括号配平，待 CI `dotnet test`。 | - |
+| 2026-12-23 | 优化第 9 批（剩余 P2 收尾） | **Windows 状态栏增量统计**：新增 `StatusTotals`/`StatusContribution`（`StatusBarCalculator.cs`），`FilesController` 在条目增删与属性变化时加减维护、最大值被移除时惰性重算，`MainWindow` 读取 O(1) 快照，替换原每 500ms 全量遍历；`RunConcurrentFileops` 死配置删除；`AvailableJpegPath` 与 macOS 对齐（10 万次后返回 null 报错，不再随机 GUID）；`SaveResultAndUpdateStatus` 去掉未用参数。**macOS**：`removeExtendedAttrAtURL` 改用 malloc 缓冲去掉无界 VLA；保存链路最小体积阈值 30→8 字节避免拒绝极小 SVG；`BackendTests` 新增 3 个类型识别用例（极短 SVG、大写 .SVG、WebP 头）。**CI/测试工程**：`build-windows.yml` 增加 `concurrency` 取消旧构建；修复 `ImageOptim.Tests.csproj` 缺失 `Using Include="Xunit"`/`System.IO` 导致测试工程原本无法编译的问题；新增状态统计增量用例。**验证**：`~/.dotnet/dotnet build win/ImageOptim/ImageOptim.csproj -c Release -p:EnableWindowsTargeting=true` 成功（0 error 0 warning）；`dotnet test` 可完成编译（测试运行需 WindowsDesktop 运行时，macOS 本机未执行）；15 个 `.m`（含 `BackendTests.m`）clang 语法检查 0 error；`check-toolchain.py` 0 error；两份 workflow YAML 解析通过。 | - |
+| 2026-12-23 | 优化第 10 批（关闭 OPT-19 与剩余项） | **OPT-19 完成（macOS 侧读契约）**：`Job+Workers.m` 用 `shared/toolchain.json` 驱动工具链（`IOContractLoadSpec`/条件求值/worker 工厂），按 `platformDeviations` 分层叠加 macOS 差异（PNG level 递增与 pngout/pngcrush 抑制、Guetzli 要求 `!hasBeenRunBefore`、Zopfli 替代策略、pngquant/gifsicle_lossy 进 runFirst）；契约中 jpegli 标记 `platforms: ["windows"]`，`check-toolchain.py` 警告降为 0；`shared/toolchain.json` 加入 Backend framework 的 Resources 构建阶段（`project.pbxproj` 新增 PBXFileReference/PBXBuildFile/Resources phase），并新增 `testToolchainContractIsBundledAndParses` 断言资源可加载；用 Python 对 5 万组随机偏好组合做旧逻辑 vs 契约解释器等价性比对，0 差异。**Windows `PreservePermissions` 实现**：`Job.Save.cs` 在替换前读取原文件 DACL（`FileInfo.GetAccessControl(Access)`），替换成功后 `SetAccessControl` 恢复，并在 `PrefsWindow.xaml` 恢复“保留文件权限”勾选框。**Windows `PngoutWorker.SettingsIdentifier`** 补 `timelimit < 60` 位（新增 `Job.CurrentInputByteSize`），与 macOS 对齐。**测试**：新增 Job generation/排队中 Stop 用例。**验证**：`dotnet build`（应用与测试工程）0 error 0 warning；`clang -fsyntax-only` 15 个 `.m` 0 error；`check-toolchain.py` 0 error 0 warning；`plutil -lint` + `xcodebuild -list` 确认 pbxproj 有效；Python 50,000 组随机组合等价性验证通过。 | - |

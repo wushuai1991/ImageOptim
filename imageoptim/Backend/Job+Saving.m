@@ -33,10 +33,13 @@
         NSError *error = nil;
         NSURL *moveFromPath = fileToSave.path;
         NSURL *enclosingDir = [filePath URLByDeletingLastPathComponent];
+        NSURL *preserveTempURL = nil;
 
         // Dropbox is super buggy and actually loses files when they're moved/trashed quickly
         BOOL isDropboxFolder = [fm fileExistsAtPath:[enclosingDir URLByAppendingPathComponent:@".dropbox"].path] || [filePath.path containsString: @"/Dropbox/"];
-        IOWarn("Detected path %@ is inside Dropbox. Will try to avoid Dropbox's bugs.", filePath);
+        if (isDropboxFolder) {
+            IOWarn("Detected path %@ is inside Dropbox. Will try to avoid Dropbox's bugs.", filePath);
+        }
 
         if (![fm isWritableFileAtPath:enclosingDir.path]) {
             IOWarn("The file %@ is in non-writeable directory %@", filePath.path, enclosingDir.path);
@@ -47,6 +50,32 @@
             NSString *writeToFilename = [[NSString stringWithFormat:@".%@~imageoptim", [filePath.lastPathComponent stringByDeletingPathExtension]] stringByAppendingPathExtension:filePath.pathExtension];
             NSURL *writeToURL = [enclosingDir URLByAppendingPathComponent:writeToFilename];
             NSString *writeToPath = writeToURL.path;
+            preserveTempURL = writeToURL;
+
+            __block BOOL hiddenFileHasOriginal = NO;
+            __block BOOL hiddenFileOverwritten = NO;
+
+            // 失败回滚，避免原文件只剩在隐藏临时文件里（甚至丢失）：
+            // - 还没开始覆盖隐藏文件时，隐藏文件本身就是原图（含原始元数据），直接换回 filePath；
+            // - 已经开始覆盖后，filePath 上保留的原图副本才是安全的，清掉可能写坏的隐藏文件。
+            void (^rollbackPreservePermissions)(void) = ^{
+                if (!hiddenFileHasOriginal) {
+                    return;
+                }
+                NSError *rollbackError = nil;
+                if (!hiddenFileOverwritten) {
+                    if ([fm fileExistsAtPath:filePath.path]) {
+                        if (![fm replaceItemAtURL:filePath withItemAtURL:writeToURL backupItemName:nil options:0 resultingItemURL:nil error:&rollbackError]) {
+                            IOWarn("Rollback: can't restore original %@: %@", filePath.path, rollbackError);
+                        }
+                    } else if (![fm moveItemAtURL:writeToURL toURL:filePath error:&rollbackError]) {
+                        IOWarn("Rollback: can't move original back to %@: %@", filePath.path, rollbackError);
+                    }
+                } else {
+                    [fm removeItemAtURL:writeToURL error:nil];
+                }
+                hiddenFileHasOriginal = NO;
+            };
 
             if ([fm fileExistsAtPath:writeToPath]) {
                 if ([self trashFileAtURL:writeToURL resultingItemURL:nil error:&error]) {
@@ -65,10 +94,12 @@
                 IOWarn("Can't move to %@ %@", writeToPath, error);
                 return NO;
             }
+            hiddenFileHasOriginal = YES;
 
             // copy original data for trashing under original file name
             if (![fm copyItemAtURL:writeToURL toURL:filePath error:&error]) {
                 IOWarn("Can't write to %@ %@", filePath.path, error);
+                rollbackPreservePermissions();
                 return NO;
             }
 
@@ -76,25 +107,32 @@
             NSUInteger sourceSize = [File byteSize:fileToSave.path];
             if (sourceSize != fileToSave.byteSize) {
                 IOWarn("Temp file size %u does not match expected %u in %@ for %@", (unsigned int)sourceSize, (unsigned int)fileToSave.byteSize, fileToSave.path, filePath.path);
+                rollbackPreservePermissions();
                 return NO;
             }
 
-            if (sourceSize < 30) {
+            if (sourceSize < 8) {
                 IOWarn("File %@ is suspiciously small, could be truncated", fileToSave.path);
+                rollbackPreservePermissions();
                 return NO;
             }
 
             NSFileHandle *readhandle = [NSFileHandle fileHandleForReadingAtPath:fileToSave.path.path];
             if (!readhandle) {
                 IOWarn("Unable to read %@", fileToSave.path);
+                rollbackPreservePermissions();
                 return NO;
             }
+
+            // 从这里开始会改写隐藏文件（原图内容），一旦失败只能保留 filePath 上的原图副本
+            hiddenFileOverwritten = YES;
 
             // overwrite old file that is under temporary name (so only content is replaced, not file metadata)
             NSFileHandle *writehandle = [NSFileHandle fileHandleForWritingToURL:writeToURL error:nil];
             if (!writehandle) {
                 IOWarn("Unable to open %@ for writing. Check file permissions.", filePath.path);
                 [readhandle closeFile];
+                rollbackPreservePermissions();
                 return NO;
             }
 
@@ -102,6 +140,7 @@
             // 几百 MB 的图会瞬间吃掉同量级内存；改为 1MB 分块 + 自动释放池。
             const NSUInteger chunkSize = 1024 * 1024;
             NSUInteger totalWritten = 0;
+            BOOL writeFailed = NO;
             @try {
                 for (;;) {
                     @autoreleasepool {
@@ -114,13 +153,17 @@
                     }
                 }
                 [writehandle truncateFileAtOffset:totalWritten];
+            } @catch (NSException *e) {
+                writeFailed = YES;
+                IOWarn("Exception while writing %@: %@", writeToPath, e);
             } @finally {
                 [readhandle closeFile];
                 [writehandle closeFile];
             }
 
-            if (totalWritten != sourceSize) {
+            if (writeFailed || totalWritten != sourceSize) {
                 IOWarn("Wrote %u bytes but expected %u in %@ for %@", (unsigned int)totalWritten, (unsigned int)sourceSize, fileToSave.path, filePath.path);
+                rollbackPreservePermissions();
                 return NO;
             }
 
@@ -131,6 +174,9 @@
             NSDictionary *originalAttributes = [fm attributesOfItemAtPath:filePath.path error:&error];
             if (error != NULL) {
                 IOWarn("Can't get attributes for %@ %@", filePath.path, error);
+                if (preserveTempURL) {
+                    [fm removeItemAtURL:preserveTempURL error:nil];
+                }
                 return NO;
             }
 
@@ -138,6 +184,9 @@
             [fm setAttributes:attributesToTransfer ofItemAtPath:moveFromPath.path error:&error];
             if (error != NULL) {
                 IOWarn("Could not set creation and modification date for %@ %@", filePath.path, error);
+                if (preserveTempURL) {
+                    [fm removeItemAtURL:preserveTempURL error:nil];
+                }
                 return NO;
             }
         }
@@ -173,12 +222,32 @@
                 }
             } else {
                 IOWarn("Can't move to %@ %@", backupPath, error);
+                if (preserveTempURL) {
+                    [fm removeItemAtURL:preserveTempURL error:nil];
+                }
                 return NO;
             }
         }
 
         if (![fm moveItemAtURL:moveFromPath toURL:filePath error:&error]) {
             IOWarn("Failed to move from %@ to %@; %@", moveFromPath.path, filePath.path, error);
+
+            // 原文件已经被移入废纸篓，但新文件没搬过来：把原文件从废纸篓还原，避免原路径上文件消失
+            if (![fm fileExistsAtPath:filePath.path] && self.revertFile) {
+                NSURL *restoreSource = self.revertFile.path;
+                if (restoreSource && [fm fileExistsAtPath:restoreSource.path]) {
+                    NSError *restoreError = nil;
+                    if ([fm moveItemAtURL:restoreSource toURL:filePath error:&restoreError]) {
+                        self.revertFile = nil;
+                        IOWarn("Restored original %@ from trash after failed save", filePath.path);
+                    } else {
+                        IOWarn("Can't restore original %@ from %@: %@", filePath.path, restoreSource.path, restoreError);
+                    }
+                }
+            }
+            if (preserveTempURL) {
+                [fm removeItemAtURL:preserveTempURL error:nil];
+            }
             return NO;
         }
 
@@ -282,6 +351,13 @@
 
 - (void)saveResultAndUpdateStatus {
     assert([self isBusy]);
+    // 用户已点停止：不落盘、不写缓存（与 Windows 端行为一致）
+    if (stopping) {
+        self.isDone = YES;
+        [self setStatus:@"wait" order:1 text:NSLocalizedString(@"Stopped", @"tooltip")];
+        [self cleanup];
+        return;
+    }
     // 格式转换即使体积变大也要落盘（换格式本身是目的）
     if ([self isOptimized] || [self isFormatConversion]) {
         BOOL saved = [self saveResult];

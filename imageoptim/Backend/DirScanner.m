@@ -31,6 +31,9 @@
                                                     includingPropertiesForKeys:@[]
                                                                        options:0
                                                                   errorHandler:nil]) {
+            if (self.isCancelled) {
+                break;
+            }
             if ([extensions containsObject:[newPath pathExtension]]) {
                 [buffer addObject:newPath];
                 if ([buffer count] >= buffer_size) {
@@ -43,7 +46,7 @@
             }
         }
 
-        if ([buffer count]) {
+        if (!self.isCancelled && [buffer count]) {
             [filesController addURLs:buffer filesOnly:YES];
         }
     }

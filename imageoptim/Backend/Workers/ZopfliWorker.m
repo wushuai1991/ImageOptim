@@ -68,7 +68,7 @@
 
     [self launchTask];
 
-    [commandHandle readInBackgroundAndNotify];
+    [commandHandle readToEndOfFileInBackgroundAndNotify];
     BOOL ok = [self waitUntilTaskExit];
 
     [commandHandle closeFile];

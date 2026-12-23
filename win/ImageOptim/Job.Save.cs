@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.AccessControl;
 
 namespace ImageOptim;
 
@@ -6,7 +7,7 @@ namespace ImageOptim;
 // 这是全项目最"碰用户数据"的一段，拆分时保持逐行搬移、零逻辑改动。
 public sealed partial class Job
 {
-    private void SaveResultAndUpdateStatus(byte[] settingsHash, ImageFile input)
+    private void SaveResultAndUpdateStatus(byte[] settingsHash)
     {
         // 保存和缓存写入涉及磁盘 IO，不应持锁执行；分为「锁内判断+置位」与「锁外 IO」两阶段。
         bool needSave;
@@ -79,7 +80,7 @@ public sealed partial class Job
     {
         lock (_outputDirLock)
         {
-            if (_outputDirCache.TryGetValue(sourceDir, out var cached))
+            if (_outputDirCache.TryGetValue(sourceDir, out var cached) && Directory.Exists(cached))
                 return cached;
 
             // 固定复用同名输出目录。旧实现发现 ImageOptim 已存在就新建 ImageOptim_1/_2/…，
@@ -135,6 +136,7 @@ public sealed partial class Job
         ImageFile? original;
         bool removeOriginal;
         bool preserveDates;
+        bool preservePermissions;
         lock (_lock)
         {
             fileToSave = _wipInput;
@@ -142,6 +144,7 @@ public sealed partial class Job
         }
         removeOriginal = _prefs.RemoveOriginal;
         preserveDates = _prefs.PreserveDates;
+        preservePermissions = _prefs.PreservePermissions;
 
         if (fileToSave == null || original == null)
             return false;
@@ -187,6 +190,20 @@ public sealed partial class Job
             var creation = File.GetCreationTime(FilePath);
             var modified = File.GetLastWriteTime(FilePath);
 
+            // 权限（DACL）同样要在动原文件之前读取：回收站/覆盖后新文件不会继承原文件 ACL
+            FileSecurity? originalAcl = null;
+            if (preservePermissions)
+            {
+                try
+                {
+                    originalAcl = new FileInfo(FilePath).GetAccessControl(AccessControlSections.Access);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"读取原文件权限失败 {FilePath}: {ex.Message}");
+                }
+            }
+
             // 两条落盘路径：
             //   a) 回收站（RemoveOriginalToRecycleBin，默认开）：原文件移入回收站，再把优化结果搬到原路径。
             //      误操作可从回收站还原；代价是新文件重新继承目录 ACL，只读等属性也不保留（时间戳仍按设置恢复）。
@@ -224,6 +241,18 @@ public sealed partial class Job
                 catch (Exception ex)
                 {
                     Log.Warn($"恢复时间戳失败 {FilePath}: {ex.Message}");
+                }
+            }
+
+            if (originalAcl != null)
+            {
+                try
+                {
+                    new FileInfo(FilePath).SetAccessControl(originalAcl);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"恢复文件权限失败 {FilePath}: {ex.Message}");
                 }
             }
 
@@ -281,6 +310,11 @@ public sealed partial class Job
             }
 
             var target = AvailableJpegPath(dir);
+            if (target == null)
+            {
+                Log.Warn($"找不到可用的 .jpg 文件名 {FilePath} in {dir}");
+                return false;
+            }
             ReplaceFile(converted.Path, target);
 
             if (_prefs.ConvertToJpegRemoveOriginal)
@@ -309,17 +343,18 @@ public sealed partial class Job
         }
     }
 
-    /// <summary>同目录下与原文件同名的 .jpg；已被占用时追加 " 2"、" 3"…</summary>
-    private string AvailableJpegPath(string dir)
+    /// <summary>同目录下与原文件同名的 .jpg；已被占用时追加 " 2"、" 3"…；全部占用返回 null。</summary>
+    private string? AvailableJpegPath(string dir)
     {
         var baseName = System.IO.Path.GetFileNameWithoutExtension(FilePath);
-        for (int i = 1; i < 1000; i++)
+        const int maxAttempts = 100000;
+        for (int i = 1; i < maxAttempts; i++)
         {
             var candidate = System.IO.Path.Combine(dir, i == 1 ? baseName + ".jpg" : $"{baseName} {i}.jpg");
             if (!File.Exists(candidate))
                 return candidate;
         }
-        return System.IO.Path.Combine(dir, $"{baseName} {Guid.NewGuid():N}.jpg");
+        return null;
     }
 
 }

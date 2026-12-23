@@ -279,7 +279,7 @@ static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name,
     </style>\
     <title>Credits</title>";
 
-    NSMutableData *html = [NSMutableData dataWithBytesNoCopy:(void *)header length:sizeof(header) freeWhenDone:NO];
+    NSMutableData *html = [NSMutableData dataWithBytes:header length:sizeof(header)];
     NSString*creditsPath = [[NSBundle mainBundle] pathForResource:@"Credits" ofType:@"html"];
     NSData *creditsData = [NSData dataWithContentsOfFile:creditsPath];
     if (!creditsData) {

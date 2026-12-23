@@ -34,6 +34,7 @@
 
     if (![fm copyItemAtURL:file.path toURL:temp error:&error]) {
         IOWarn("Can't make temp copy of %@ in %@", file.path, temp.path);
+        return NO;
     }
 
     BOOL lossy = maxquality > 10 && maxquality < 100;
@@ -62,6 +63,7 @@
 
     [self parseLinesFromHandle:commandHandle];
     [task waitUntilExit];
+    [self cancelWatchdog];
 
     [commandHandle closeFile];
 

@@ -58,6 +58,8 @@ public sealed class JobItem : INotifyPropertyChanged
         _job.StateChanged -= _stateChangedHandler;
     }
 
+    public JobSnapshot Snapshot => _snapshot;
+
     public string FilePath => _snapshot.FilePath;
     public string DisplayName => _snapshot.DisplayName;
     public string FileName => System.IO.Path.GetFileName(_snapshot.FilePath);

@@ -10,6 +10,7 @@
 #import <XCTest/XCTest.h>
 #import "Job.h"
 #import "JobQueue.h"
+#import "File.h"
 
 @interface BackendTests : XCTestCase
 
@@ -73,6 +74,58 @@
 
     XCTAssertEqual([[f byteSizeOptimized] integerValue], [size integerValue]);
     XCTAssertEqual([[f byteSizeOriginal] integerValue], [origSize integerValue]);
+}
+
+- (NSURL *)writeTempData:(NSData *)data extension:(NSString *)ext {
+    NSURL *path = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]]];
+    if (ext.length) {
+        path = [path URLByAppendingPathExtension:ext];
+    }
+    XCTAssertTrue([data writeToURL:path atomically:NO]);
+    return path;
+}
+
+- (void)testFileTypeDetectionForTinySVG {
+    NSData *data = [@"<svg/>" dataUsingEncoding:NSUTF8StringEncoding];
+    NSURL *path = [self writeTempData:data extension:@"svg"];
+    File *file = [[File alloc] initWithData:data fromPath:path];
+    XCTAssertNotNil(file);
+    XCTAssertEqual(file->fileType, FILETYPE_SVG);
+    [[NSFileManager defaultManager] removeItemAtURL:path error:nil];
+}
+
+- (void)testFileTypeDetectionForUppercaseSVGExtension {
+    // 内容不以 <svg 开头，靠扩展名兜底；扩展名大小写不应影响识别
+    NSData *data = [@"<?xml version=\"1.0\"?><svg/>" dataUsingEncoding:NSUTF8StringEncoding];
+    NSURL *path = [self writeTempData:data extension:@"SVG"];
+    File *file = [[File alloc] initWithData:data fromPath:path];
+    XCTAssertNotNil(file);
+    XCTAssertEqual(file->fileType, FILETYPE_SVG);
+    [[NSFileManager defaultManager] removeItemAtURL:path error:nil];
+}
+
+- (void)testFileTypeDetectionForWebP {
+    const unsigned char bytes[] = {'R','I','F','F', 0,0,0,0, 'W','E','B','P', 'V','P','8', 0};
+    NSData *data = [NSData dataWithBytes:bytes length:sizeof(bytes)];
+    NSURL *path = [self writeTempData:data extension:@"webp"];
+    File *file = [[File alloc] initWithData:data fromPath:path];
+    XCTAssertNotNil(file);
+    XCTAssertEqual(file->fileType, FILETYPE_WEBP);
+    [[NSFileManager defaultManager] removeItemAtURL:path error:nil];
+}
+
+- (void)testToolchainContractIsBundledAndParses {
+    NSURL *url = [[NSBundle bundleForClass:[Job class]] URLForResource:@"toolchain" withExtension:@"json"];
+    if (!url) {
+        url = [[NSBundle mainBundle] URLForResource:@"toolchain" withExtension:@"json"];
+    }
+    XCTAssertNotNil(url, "shared/toolchain.json 必须打进 Backend framework 资源");
+    NSData *data = [NSData dataWithContentsOfURL:url];
+    XCTAssertNotNil(data);
+    NSDictionary *spec = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    XCTAssertTrue([spec isKindOfClass:[NSDictionary class]]);
+    XCTAssertNotNil(spec[@"types"][@"png"]);
+    XCTAssertNotNil(spec[@"types"][@"jpeg"]);
 }
 
 @end

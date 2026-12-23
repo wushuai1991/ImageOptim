@@ -55,6 +55,7 @@
 		5ABE15741AE5073100861C6B /* Job.m in Sources */ = {isa = PBXBuildFile; fileRef = 5A0D2E560C922AB700FD7CDE /* Job.m */; };
 		A11E0000000000000000B002 /* Job+Saving.m in Sources */ = {isa = PBXBuildFile; fileRef = A11E0000000000000000C002 /* Job+Saving.m */; };
 		A11E0000000000000000B003 /* Job+Workers.m in Sources */ = {isa = PBXBuildFile; fileRef = A11E0000000000000000C003 /* Job+Workers.m */; };
+		A11E0000000000000000D002 /* toolchain.json in Resources */ = {isa = PBXBuildFile; fileRef = A11E0000000000000000C005 /* toolchain.json */; };
 		5ABE15771AE5073100861C6B /* ResultsDb.m in Sources */ = {isa = PBXBuildFile; fileRef = 5A08FE911936982E001DA24B /* ResultsDb.m */; };
 		5ABE15781AE5073E00861C6B /* AdvCompWorker.m in Sources */ = {isa = PBXBuildFile; fileRef = 5AE54E200CAF16D800903DF4 /* AdvCompWorker.m */; };
 		5ABE15791AE5073E00861C6B /* CommandWorker.m in Sources */ = {isa = PBXBuildFile; fileRef = 5A44F5830CB2ECEB00BD2884 /* CommandWorker.m */; };
@@ -530,6 +531,7 @@
 		A11E0000000000000000C002 /* Job+Saving.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = "Job+Saving.m"; path = "Backend/Job+Saving.m"; sourceTree = "<group>"; };
 		A11E0000000000000000C003 /* Job+Workers.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = "Job+Workers.m"; path = "Backend/Job+Workers.m"; sourceTree = "<group>"; };
 		A11E0000000000000000C004 /* JobPrivate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = JobPrivate.h; path = Backend/JobPrivate.h; sourceTree = "<group>"; };
+		A11E0000000000000000C005 /* toolchain.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; name = toolchain.json; path = "../shared/toolchain.json"; sourceTree = "<group>"; };
 		5A0D2E5B0C922D6D00FD7CDE /* ImageOptimController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ImageOptimController.h; sourceTree = "<group>"; };
 		5A0D2E5C0C922D6D00FD7CDE /* ImageOptimController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ImageOptimController.m; sourceTree = "<group>"; };
 		5A0E43D81B650F28008EF2EB /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/PrefsController.strings; sourceTree = "<group>"; };
@@ -882,6 +884,7 @@
 				5A95FEBE0CB8041A00737B79 /* Help */,
 				1ACFBA191799E9CC006D93B2 /* Credits.html */,
 				5AE54D800CAEE8AC00903DF4 /* defaults.plist */,
+				A11E0000000000000000C005 /* toolchain.json */,
 				5AC63C490E9ABF0A0053B879 /* dsa_pub.pem */,
 				5A9EE4490CB59CDC00F08CC5 /* err.png */,
 				5A0A24FC17495224003264CC /* err@2x.png */,
@@ -1218,6 +1221,7 @@
 				5ABE153E1AE5072300861C6B /* Frameworks */,
 				5ABE153F1AE5072300861C6B /* Headers */,
 				5A5C88511B4E7DCA00BF10B0 /* CopyFiles */,
+				A11E0000000000000000D001 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -1617,6 +1621,14 @@
 /* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A11E0000000000000000D001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11E0000000000000000D002 /* toolchain.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5A7D24E113E5BC0C00815AAA /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;

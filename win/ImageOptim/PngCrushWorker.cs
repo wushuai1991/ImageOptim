@@ -14,7 +14,7 @@ public sealed class PngCrushWorker : Worker
         _brute = level >= 6;
     }
 
-    public override int SettingsIdentifier => _strip ? 1 : 0;
+    public override int SettingsIdentifier => (_strip ? 1 : 0) + (_brute ? 2 : 0);
 
     public override bool MakesNonOptimizingModifications => _strip;
 

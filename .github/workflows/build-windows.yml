@@ -8,6 +8,11 @@ on:
       - 'v*'
   workflow_dispatch:
 
+# 同一分支的新提交取消上一次未完成的构建
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-windows:
     name: 编译 Windows 免安装 EXE

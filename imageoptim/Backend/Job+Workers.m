@@ -26,16 +26,159 @@
 #import "Workers/JpegConvertWorker.h"
 #import "log.h"
 #include <CommonCrypto/CommonDigest.h>
+#include <stdatomic.h>
+
+#pragma mark - Toolchain contract (shared/toolchain.json)
+
+static NSDictionary *IOContractLoadSpec(void) {
+    static NSDictionary *spec;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *path = [[NSBundle bundleForClass:[Job class]] pathForResource:@"toolchain" ofType:@"json"];
+        if (!path) {
+            path = [[NSBundle mainBundle] pathForResource:@"toolchain" ofType:@"json"];
+        }
+        if (!path) {
+            // 开发/测试环境兜底：从源码目录读仓库根部的 shared/toolchain.json
+            NSString *sourceDir = [[[NSString stringWithUTF8String:__FILE__] stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
+            path = [[sourceDir stringByAppendingPathComponent:@"../shared/toolchain.json"] stringByStandardizingPath];
+        }
+        NSData *data = path ? [NSData dataWithContentsOfFile:path] : nil;
+        if (!data) {
+            IOWarn("Can't read toolchain contract at %@", path);
+            return;
+        }
+        NSError *error = nil;
+        id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
+        if ([obj isKindOfClass:[NSDictionary class]]) {
+            spec = obj;
+        } else {
+            IOWarn("Can't parse toolchain contract at %@: %@", path, error);
+        }
+    });
+    return spec;
+}
+
+static BOOL IOContractConditionMatches(NSDictionary *cond, NSUserDefaults *defs, BOOL lossyEnabled, BOOL noLossyYet, NSString *jpegMode) {
+    if (![cond isKindOfClass:[NSDictionary class]]) {
+        return NO;
+    }
+    NSString *flag = cond[@"flag"];
+    if ([flag isKindOfClass:[NSString class]]) {
+        if ([flag isEqualToString:@"lossyEnabled"]) return lossyEnabled;
+        if ([flag isEqualToString:@"noLossyYet"]) return noLossyYet;
+        IOWarn("Unknown toolchain flag %@", flag);
+        return NO;
+    }
+    NSString *mode = cond[@"mode"];
+    if ([mode isKindOfClass:[NSString class]]) {
+        return [jpegMode caseInsensitiveCompare:mode] == NSOrderedSame;
+    }
+    NSString *pref = cond[@"pref"];
+    if (![pref isKindOfClass:[NSString class]]) {
+        return NO;
+    }
+    BOOL numeric = cond[@"gt"] || cond[@"lt"] || cond[@"gte"] || cond[@"lte"];
+    if (!numeric) {
+        BOOL expected = cond[@"value"] ? [cond[@"value"] boolValue] : YES;
+        return [defs boolForKey:pref] == expected;
+    }
+    double value = [defs doubleForKey:pref];
+    if (cond[@"gt"] && !(value > [cond[@"gt"] doubleValue])) return NO;
+    if (cond[@"lt"] && !(value < [cond[@"lt"] doubleValue])) return NO;
+    if (cond[@"gte"] && !(value >= [cond[@"gte"] doubleValue])) return NO;
+    if (cond[@"lte"] && !(value <= [cond[@"lte"] doubleValue])) return NO;
+    return YES;
+}
+
+static BOOL IOContractConditionsMatch(NSArray *conditions, NSUserDefaults *defs, BOOL lossyEnabled, BOOL noLossyYet, NSString *jpegMode) {
+    if (![conditions isKindOfClass:[NSArray class]]) {
+        return YES;
+    }
+    for (id cond in conditions) {
+        if (!IOContractConditionMatches(cond, defs, lossyEnabled, noLossyYet, jpegMode)) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, NSInteger level, BOOL lossyEnabled, BOOL hasBeenRunBefore, dispatch_queue_t serialQueue, Job *job) {
+    if ([toolId isEqualToString:@"pngquant"]) {
+        return [[PngquantWorker alloc] initWithLevel:level minQuality:(NSUInteger)MAX(0, [defs integerForKey:@"PngMinQuality"]) file:job];
+    }
+    if ([toolId isEqualToString:@"pngcrush"]) {
+        return [[PngCrushWorker alloc] initWithLevel:level defaults:defs file:job];
+    }
+    if ([toolId isEqualToString:@"oxipng"]) {
+        return [[OxiPngWorker alloc] initWithLevel:level stripMetadata:[defs boolForKey:@"PngOutRemoveChunks"] file:job];
+    }
+    if ([toolId isEqualToString:@"pngout"]) {
+        return [[PngoutWorker alloc] initWithLevel:level defaults:defs file:job];
+    }
+    if ([toolId isEqualToString:@"advpng"]) {
+        return [[AdvCompWorker alloc] initWithLevel:level file:job];
+    }
+    if ([toolId isEqualToString:@"zopfli"]) {
+        ZopfliWorker *worker = [[ZopfliWorker alloc] initWithLevel:level defaults:defs file:job];
+        worker.alternativeStrategy = hasBeenRunBefore;
+        return worker;
+    }
+    if ([toolId isEqualToString:@"jpegtran"]) {
+        return [[JpegtranWorker alloc] initWithDefaults:defs file:job];
+    }
+    if ([toolId isEqualToString:@"jpegtran_progressive"]) {
+        return [[JpegtranWorker alloc] initWithDefaults:defs progressive:YES file:job];
+    }
+    if ([toolId isEqualToString:@"jpegoptim"]) {
+        return [[JpegoptimWorker alloc] initWithDefaults:defs file:job];
+    }
+    if ([toolId isEqualToString:@"guetzli"]) {
+        return [[GuetzliWorker alloc] initWithDefaults:defs serialQueue:serialQueue file:job];
+    }
+    if ([toolId isEqualToString:@"gifsicle"]) {
+        return [[GifsicleWorker alloc] initWithInterlace:NO quality:100 file:job];
+    }
+    if ([toolId isEqualToString:@"gifsicle_interlaced"]) {
+        return [[GifsicleWorker alloc] initWithInterlace:YES quality:100 file:job];
+    }
+    if ([toolId isEqualToString:@"gifsicle_lossy"]) {
+        return [[GifsicleWorker alloc] initWithInterlace:NO quality:(NSUInteger)MAX(0, [defs integerForKey:@"GifQuality"]) file:job];
+    }
+    if ([toolId isEqualToString:@"svgo"]) {
+        return [[SvgoWorker alloc] initWithLossy:lossyEnabled job:job];
+    }
+    if ([toolId isEqualToString:@"svgcleaner"]) {
+        return [[SvgcleanerWorker alloc] initWithLossy:lossyEnabled job:job];
+    }
+    if ([toolId isEqualToString:@"jpegconvert"]) {
+        return [[JpegConvertWorker alloc] initWithQuality:[defs integerForKey:@"JpegOptimMaxQuality"] file:job];
+    }
+    // jpegli 为 Windows 专有（契约 platforms: ["windows"]），macOS 不会走到这里
+    return nil;
+}
 
 @implementation Job (Workers)
 
 - (void)enqueueWorkersInCPUQueue:(nonnull NSOperationQueue *)queue fileIOQueue:(nonnull NSOperationQueue *)aFileIOQueue serialQueue:(dispatch_queue_t)serialQueue defaults:(nonnull NSUserDefaults *)defaults {
     [self willChangeValueForKey:@"isBusy"];
-    NSOperation *actualEnqueue = [NSBlockOperation blockOperationWithBlock:^{
+    __block atomic_bool didEnqueue = false;
+    NSBlockOperation *actualEnqueue = [NSBlockOperation blockOperationWithBlock:^{
+        atomic_store(&didEnqueue, true);
         @synchronized(self) {
             [self doEnqueueWorkersInCPUQueue:queue serialQueue:serialQueue defaults:defaults];
         }
     }];
+    __weak NSOperation *weakEnqueue = actualEnqueue;
+    actualEnqueue.completionBlock = ^{
+        // NSBlockOperation 在取消后不会执行 block；若被取消且没真正入队，通知 Job 收尾
+        if (!atomic_load(&didEnqueue)) {
+            NSOperation *op = weakEnqueue;
+            if (op) {
+                [self enqueueCancelled:op];
+            }
+        }
+    };
     @synchronized(self) {
         self.isDone = NO;
         self.isFailed = NO;
@@ -57,12 +200,33 @@
     }
     [self didChangeValueForKey:@"isBusy"];
 }
+
+- (void)enqueueCancelled:(NSOperation *)op {
+    @synchronized(self) {
+        // 只处理当前这一轮入队；旧一轮的 completion 可能迟到，不能误清新一轮的 workers
+        if (![workers containsObject:op]) {
+            return;
+        }
+        [self willChangeValueForKey:@"isBusy"];
+        [workers removeAllObjects];
+        [self didChangeValueForKey:@"isBusy"];
+        self.isDone = YES;
+        [self setStatus:@"wait" order:1 text:NSLocalizedString(@"Stopped", @"tooltip")];
+    }
+}
 - (void)setSettingsHash:(NSArray *)allWorkers {
     // 用 SHA-256 而非已被弃用的 CC_MD5（缓存键，非安全用途，但能顺带去掉 -Wdeprecated 压制）
+    // 键里必须同时包含 Worker 类型：不同工具的 settingsIdentifier 可能撞值（例如 svgo 与
+    // svgcleaner 都是 5/6，pngquant 质量 62 与 zopfli level 4 也是 62），只哈希整数会让
+    // 切换工具后误命中旧缓存。版本前缀升到 "5" 统一作废旧的碰撞缓存。
     CC_SHA256_CTX sha256ctx = {};
     CC_SHA256_Init(&sha256ctx);
-    CC_SHA256_Update(&sha256ctx, "4", 1); // to update when programs change（"3"→"4" 同时作废旧缓存）
+    CC_SHA256_Update(&sha256ctx, "5", 1); // to update when programs change（"4"→"5" 同时作废旧缓存）
     for (Worker *w in allWorkers) {
+        NSData *className = [NSStringFromClass([w class]) dataUsingEncoding:NSUTF8StringEncoding];
+        uint32_t nameLength = (uint32_t)className.length;
+        CC_SHA256_Update(&sha256ctx, &nameLength, sizeof(nameLength));
+        CC_SHA256_Update(&sha256ctx, className.bytes, (CC_LONG)className.length);
         NSInteger tmp = [w settingsIdentifier];
         CC_SHA256_Update(&sha256ctx, &tmp, sizeof(tmp));
     }
@@ -111,109 +275,115 @@
     Worker *convertWorker = nil;
     NSInteger level = [defs integerForKey:@"AdvPngLevel"]; // AdvPNG setting is reused for all tools now
     BOOL lossyEnabled = [defs boolForKey:@"LossyEnabled"];
-    BOOL convertToJpeg = [defs boolForKey:@"ConvertToJpegEnabled"];
     if (lossyEnabled) {
         dispatch_async(dispatch_get_main_queue(), ^() {
             [defs setBool:YES forKey:@"LossyUsed"];
         });
     }
 
+    // 工具链由共享契约 shared/toolchain.json 驱动（与 Windows 同一份规则），
+    // macOS 的已知差异（level 递增/抑制、Guetzli 要求 !hasBeenRunBefore、Zopfli 替代策略、
+    // 有损工具进 runFirst、没有 jpegli）在下方以 platformDeviations 的形式叠加。
+    NSString *typeKey = nil;
     switch (input->fileType) {
-    case FILETYPE_PNG:
-        if (hasBeenRunBefore) {
-            level++;
-        }
-
-        if (lossyEnabled) {
-            NSInteger pngQuality = [defs integerForKey:@"PngMinQuality"];
-            if (!lossyConverted && pngQuality < 100 && pngQuality > 30) {
-                Worker *w = [[PngquantWorker alloc] initWithLevel:level minQuality:pngQuality file:self];
-                [runFirst addObject:w];
-                lossyConverted = YES;
-            }
-        }
-
-        BOOL pngcrushEnabled = [defs boolForKey:@"PngCrush2Enabled"];
-        BOOL oxipngEnabled = [defs boolForKey:@"OptiPngEnabled"];
-        BOOL pngoutEnabled = [defs boolForKey:@"PngOutEnabled"];
-        BOOL zopfliEnabled = [defs boolForKey:@"ZopfliEnabled"];
-        BOOL advpngEnabled = [defs boolForKey:@"AdvPngEnabled"];
-        BOOL removePNGChunks = [defs boolForKey:@"PngOutRemoveChunks"];
-
-        if (level < 4 && zopfliEnabled) {
-            pngoutEnabled = NO;
-        }
-
-        if (level < 2 && oxipngEnabled) {
-            pngcrushEnabled = NO;
-        }
-
-        if (pngcrushEnabled) [worker_list addObject:[[PngCrushWorker alloc] initWithLevel:level defaults:defs file:self]];
-        if (oxipngEnabled) [worker_list addObject:[[OxiPngWorker alloc] initWithLevel:level stripMetadata:removePNGChunks file:self]];
-        if (pngoutEnabled) [worker_list addObject:[[PngoutWorker alloc] initWithLevel:level defaults:defs file:self]];
-        if (advpngEnabled && removePNGChunks) {
-            [worker_list addObject:[[AdvCompWorker alloc] initWithLevel:level file:self]];
-        }
-        if (zopfliEnabled) {
-            ZopfliWorker *zw = [[ZopfliWorker alloc] initWithLevel:level defaults:defs file:self];
-            zw.alternativeStrategy = hasBeenRunBefore;
-            [worker_list addObject:zw];
-        }
-        if (convertToJpeg) {
-            convertWorker = [[JpegConvertWorker alloc] initWithQuality:[defs integerForKey:@"JpegOptimMaxQuality"] file:self];
-        }
-        break;
-    case FILETYPE_BMP:
-    case FILETYPE_WEBP:
-        // BMP / WebP 没有可用的无损优化工具，转成 JPEG 才有意义
-        if (convertToJpeg) {
-            convertWorker = [[JpegConvertWorker alloc] initWithQuality:[defs integerForKey:@"JpegOptimMaxQuality"] file:self];
-        } else {
-            [self setError:NSLocalizedString(@"Enable \"Convert PNG/BMP/WebP to JPEG\" in Preferences to process BMP or WebP files", @"tooltip")];
-            [self cleanup];
-            return;
-        }
-        break;
-    case FILETYPE_JPEG:
-        if (!lossyConverted && !hasBeenRunBefore && [defs boolForKey:@"GuetzliEnabled"] && [defs integerForKey:@"JpegOptimMaxQuality"] >= 80) {
-            [worker_list addObject:[[GuetzliWorker alloc] initWithDefaults:defs serialQueue:serialQueue file:self]];
-            lossyConverted = YES;
-        }
-        if ([defs boolForKey:@"JpegOptimEnabled"]) [worker_list addObject:[[JpegoptimWorker alloc] initWithDefaults:defs file:self]];
-        if ([defs boolForKey:@"JpegTranEnabled"]) {
-            // baseline 与 progressive 两个无损变体并行竞争：大图上 progressive 通常再省 2~8%，
-            // 小图上它可能略大，但采纳规则是"谁小谁赢"，所以不会比单跑 baseline 更差。
-            [worker_list addObject:[[JpegtranWorker alloc] initWithDefaults:defs file:self]];
-            [worker_list addObject:[[JpegtranWorker alloc] initWithDefaults:defs progressive:YES file:self]];
-        }
-        break;
-    case FILETYPE_GIF:
-        if ([defs boolForKey:@"GifsicleEnabled"]) {
-            NSInteger gifQuality = [defs integerForKey:@"GifQuality"];
-            if (lossyEnabled && !lossyConverted && gifQuality < 100 && gifQuality > 30) {
-                Worker *w = [[GifsicleWorker alloc] initWithInterlace:NO quality:gifQuality file:self];
-                [runFirst addObject:w];
-                lossyConverted = YES;
-            } else {
-                [worker_list addObject:[[GifsicleWorker alloc] initWithInterlace:NO quality:100 file:self]];
-                if (level > 1) {
-                    [worker_list addObject:[[GifsicleWorker alloc] initWithInterlace:YES quality:100 file:self]];
-                }
-            }
-        }
-        break;
-        case FILETYPE_SVG:
-            if ([defs boolForKey:@"SvgoEnabled"]) {
-                [worker_list addObject:[[SvgoWorker alloc] initWithLossy:lossyEnabled job:self]];
-            }
-            if ([defs boolForKey:@"SvgcleanerEnabled"]) {
-                [worker_list addObject:[[SvgcleanerWorker alloc] initWithLossy:lossyEnabled job:self]];
-            }
-            break;
+        case FILETYPE_PNG: typeKey = @"png"; break;
+        case FILETYPE_JPEG: typeKey = @"jpeg"; break;
+        case FILETYPE_GIF: typeKey = @"gif"; break;
+        case FILETYPE_SVG: typeKey = @"svg"; break;
+        case FILETYPE_BMP: typeKey = @"bmp"; break;
+        case FILETYPE_WEBP: typeKey = @"webp"; break;
         default:
             [self setError:NSLocalizedString(@"File is neither PNG, GIF nor JPEG", @"tooltip")];
             [self cleanup];
             return;
+    }
+
+    if (input->fileType == FILETYPE_PNG && hasBeenRunBefore) {
+        level++;
+    }
+
+    NSDictionary *spec = IOContractLoadSpec();
+    NSArray *tools = nil;
+    id types = spec[@"types"];
+    if ([types isKindOfClass:[NSDictionary class]]) {
+        id list = types[typeKey];
+        if ([list isKindOfClass:[NSArray class]]) {
+            tools = list;
+        }
+    }
+    if (!tools) {
+        IOWarn("Toolchain contract has no tools for type %@", typeKey);
+    }
+
+    NSString *jpegMode = [defs stringForKey:@"JpegToolMode"] ?: @"Best";
+    BOOL lossy = lossyConverted;
+    BOOL entryLossy = lossyConverted;
+
+    for (NSDictionary *tool in tools) {
+        if (![tool isKindOfClass:[NSDictionary class]]) {
+            continue;
+        }
+        NSArray *platforms = tool[@"platforms"];
+        if ([platforms isKindOfClass:[NSArray class]] && ![platforms containsObject:@"macos"]) {
+            continue;
+        }
+        NSString *toolId = tool[@"id"];
+        if (![toolId isKindOfClass:[NSString class]]) {
+            continue;
+        }
+
+        // ---- macOS platformDeviations（与 shared/toolchain.json 中记录一致）----
+        // level 递增后的工具抑制：level < 4 且启用 zopfli 时跳过 pngout；level < 2 且启用 oxipng 时跳过 pngcrush
+        if ([toolId isEqualToString:@"pngout"] && level < 4 && [defs boolForKey:@"ZopfliEnabled"]) {
+            continue;
+        }
+        if ([toolId isEqualToString:@"pngcrush"] && level < 2 && [defs boolForKey:@"OptiPngEnabled"]) {
+            continue;
+        }
+        // Guetzli 额外要求 !hasBeenRunBefore
+        if ([toolId isEqualToString:@"guetzli"] && hasBeenRunBefore) {
+            continue;
+        }
+
+        if (!IOContractConditionsMatch(tool[@"when"], defs, lossyEnabled, !lossy, jpegMode)) {
+            continue;
+        }
+        NSArray *unless = tool[@"unless"];
+        if ([unless isKindOfClass:[NSArray class]] && unless.count &&
+            IOContractConditionsMatch(unless, defs, lossyEnabled, !entryLossy, jpegMode)) {
+            continue;
+        }
+
+        Worker *worker = IOContractWorkerForTool(toolId, defs, level, lossyEnabled, hasBeenRunBefore, serialQueue, self);
+        if (!worker) {
+            IODebug("Unknown tool id in toolchain contract: %@", toolId);
+            continue;
+        }
+
+        NSArray *setFlags = tool[@"setFlags"];
+        BOOL setsLossyConverted = [setFlags isKindOfClass:[NSArray class]] && [setFlags containsObject:@"lossyConverted"];
+
+        // 格式转换（PNG/BMP → JPEG）必须在所有无损工具跑完之后，以当前最优结果为输入
+        if ([toolId isEqualToString:@"jpegconvert"]) {
+            convertWorker = worker;
+        } else if ([toolId isEqualToString:@"pngquant"] || [toolId isEqualToString:@"gifsicle_lossy"]) {
+            // macOS 上这两类有损工具直接进 runFirst 串行队列
+            [runFirst addObject:worker];
+        } else {
+            [worker_list addObject:worker];
+        }
+
+        if (setsLossyConverted) {
+            lossy = YES;
+        }
+    }
+    lossyConverted = lossy;
+
+    if (!convertWorker && (input->fileType == FILETYPE_BMP || input->fileType == FILETYPE_WEBP)) {
+        // BMP / WebP 没有可用的无损优化工具，转成 JPEG 才有意义
+        [self setError:NSLocalizedString(@"Enable \"Convert PNG/BMP/WebP to JPEG\" in Preferences to process BMP or WebP files", @"tooltip")];
+        [self cleanup];
+        return;
     }
 
     BOOL isQueueUnderUtilized = queue.operationCount < queue.maxConcurrentOperationCount;

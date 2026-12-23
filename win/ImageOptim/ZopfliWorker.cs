@@ -31,7 +31,7 @@ public sealed class ZopfliWorker : Worker
         var args = new List<string> { "--lossy_transparent", "-y" };
         if (!_strip)
         {
-            args.Insert(0, "--keepchunks=tEXt,zTXt,iTXt,gAMA,sRGB,iCCP,bKGD,pHYs,sBIT,tIME,oFFs,acTL,fcTL,fdAT");
+            args.Insert(0, "--keepchunks=tEXt,zTXt,iTXt,gAMA,sRGB,iCCP,bKGD,pHYs,sBIT,tIME,oFFs,acTL,fcTL,fdAT,prVW,mkBF,mkTS,mkBS,mkBT");
         }
 
         int actualIterations = _iterations;

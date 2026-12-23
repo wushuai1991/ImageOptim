@@ -52,9 +52,10 @@
     [task setStandardError:commandPipe];
 
     [self launchTask];
-    [commandHandle readInBackgroundAndNotify];
+    [commandHandle readToEndOfFileInBackgroundAndNotify];
 
     [task waitUntilExit];
+    [self cancelWatchdog];
     [commandHandle closeFile];
     [fileOutputHandle closeFile];
 

@@ -1,49 +1,94 @@
-using System.Collections.ObjectModel;
-
 namespace ImageOptim;
+
+/// <summary>状态栏统计的增量快照。由 FilesController 在条目增删/状态变化时维护，读取 O(1)。</summary>
+public struct StatusTotals
+{
+    public long BytesTotal;
+    public long OptimizedTotal;
+    public double OptimizedFractionTotal;
+    public double MaxOptimizedFraction;
+    public int OptimizedFileCount;
+    public int BusyFileCount;
+    public bool MaxDirty;
+}
+
+/// <summary>单个条目对状态栏统计的贡献。</summary>
+public readonly struct StatusContribution
+{
+    public long Bytes { get; }
+    public long Optimized { get; }
+    public bool Counted { get; }
+    public bool Busy { get; }
+
+    public StatusContribution(long bytes, long optimized, bool counted, bool busy)
+    {
+        Bytes = bytes;
+        Optimized = optimized;
+        Counted = counted;
+        Busy = busy;
+    }
+
+    public double Fraction => Bytes > 0 ? 1.0 - (double)Optimized / (double)Bytes : 0;
+
+    /// <summary>与旧的全量扫描口径保持一致：有原始/优化后体积，且"确实变小了"或"已经处理完"。</summary>
+    public static StatusContribution From(JobItem item)
+    {
+        var snapshot = item.Snapshot;
+        long bytes = snapshot.ByteSizeOriginal ?? 0;
+        long optimized = snapshot.ByteSizeOptimized ?? 0;
+        bool counted = bytes > 0 && optimized > 0 && (bytes != optimized || snapshot.IsDone);
+        return new StatusContribution(bytes, optimized, counted, snapshot.IsBusy);
+    }
+
+    public static void Apply(ref StatusTotals totals, StatusContribution c, bool adding)
+    {
+        if (c.Busy)
+            totals.BusyFileCount += adding ? 1 : -1;
+        if (!c.Counted)
+            return;
+
+        double fraction = c.Fraction;
+        if (adding)
+        {
+            totals.BytesTotal += c.Bytes;
+            totals.OptimizedTotal += c.Optimized;
+            totals.OptimizedFractionTotal += fraction;
+            totals.OptimizedFileCount++;
+            if (fraction > totals.MaxOptimizedFraction)
+                totals.MaxOptimizedFraction = fraction;
+        }
+        else
+        {
+            totals.BytesTotal -= c.Bytes;
+            totals.OptimizedTotal -= c.Optimized;
+            totals.OptimizedFractionTotal -= fraction;
+            totals.OptimizedFileCount--;
+            if (fraction >= totals.MaxOptimizedFraction)
+            {
+                // 被减掉的可能就是最大值，无法用减法维护，标记脏，等读取时惰性重算
+                totals.MaxDirty = true;
+            }
+        }
+    }
+}
 
 /// <summary>
 /// 状态栏文本计算器。对应 macOS 原版 <c>ImageOptimController.initStatusbarWithDefaults</c> 中的统计逻辑。
-/// 计算总体节省比例、平均节省比例、最大单文件节省比例，并显示有损/Guetzli 警告。
+/// 读取由 FilesController 增量维护的 StatusTotals（不再每 500ms 遍历全部文件）。
 /// </summary>
 public sealed class StatusBarCalculator
 {
     private bool _overallAvg;
 
-    public string Calculate(ObservableCollection<JobItem> items, Preferences prefs, bool quitWhenDone)
+    public string Calculate(StatusTotals totals, Preferences prefs, bool quitWhenDone)
     {
         if (quitWhenDone)
             return "优化完成后 ImageOptim 将退出";
 
-        long bytesTotal = 0, optimizedTotal = 0;
-        double optimizedFractionTotal = 0, maxOptimizedFraction = 0;
-        int optimizedFileCount = 0;
-        bool anyBusy = false;
-
-        foreach (var item in items)
+        if (totals.OptimizedFileCount > 1 && totals.BytesTotal > 0)
         {
-            if (!anyBusy && item.IsBusy)
-                anyBusy = true;
-
-            var original = item.Job.Snapshot.ByteSizeOriginal;
-            var optimized = item.Job.Snapshot.ByteSizeOptimized;
-            if (original.HasValue && optimized.HasValue && original.Value > 0 &&
-                (original.Value != optimized.Value || item.IsDone))
-            {
-                double fraction = 1.0 - (double)optimized.Value / original.Value;
-                if (fraction > maxOptimizedFraction)
-                    maxOptimizedFraction = fraction;
-                optimizedFractionTotal += fraction;
-                bytesTotal += original.Value;
-                optimizedTotal += optimized.Value;
-                optimizedFileCount++;
-            }
-        }
-
-        if (optimizedFileCount > 1 && bytesTotal > 0)
-        {
-            double savedTotal = 1.0 - (double)optimizedTotal / bytesTotal;
-            double savedAvg = optimizedFractionTotal / optimizedFileCount;
+            double savedTotal = 1.0 - (double)totals.OptimizedTotal / totals.BytesTotal;
+            double savedAvg = totals.OptimizedFractionTotal / totals.OptimizedFileCount;
             if (savedTotal > 0.001)
             {
                 if (savedTotal * 0.8 > savedAvg)
@@ -52,7 +97,7 @@ public sealed class StatusBarCalculator
                     _overallAvg = false;
 
                 double avgNum = _overallAvg ? savedTotal : savedAvg;
-                long bytesSaved = bytesTotal - optimizedTotal;
+                long bytesSaved = totals.BytesTotal - totals.OptimizedTotal;
 
                 string fmt = _overallAvg
                     ? "已节省 {0}（共 {1}）。总体 {2:0.0}%（单文件最高 {3:0.0}%）"
@@ -60,9 +105,9 @@ public sealed class StatusBarCalculator
 
                 return string.Format(fmt,
                     JobItem.BytesToString(bytesSaved),
-                    JobItem.BytesToString(bytesTotal),
+                    JobItem.BytesToString(totals.BytesTotal),
                     avgNum * 100,
-                    maxOptimizedFraction * 100);
+                    totals.MaxOptimizedFraction * 100);
             }
         }
 
@@ -82,7 +127,7 @@ public sealed class StatusBarCalculator
                 return $"已启用有损压缩（{string.Join("、", parts)}）";
         }
 
-        if (anyBusy)
+        if (totals.BusyFileCount > 0)
             return "";
 
         return "";

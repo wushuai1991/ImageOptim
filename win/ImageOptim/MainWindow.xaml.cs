@@ -167,7 +167,7 @@ public partial class MainWindow : Window
         {
             Multiselect = true,
             Title = "选择要优化的图片",
-            Filter = "图片文件|*.png;*.jpg;*.jpeg;*.gif;*.svg|所有文件|*.*",
+            Filter = "图片文件|*.png;*.jpg;*.jpeg;*.gif;*.svg;*.bmp;*.webp|所有文件|*.*",
         };
         if (dialog.ShowDialog() == true)
             await AddPathsAsync(dialog.FileNames);
@@ -215,12 +215,14 @@ public partial class MainWindow : Window
 
     private void ShowPrefs_Click(object sender, RoutedEventArgs e)
     {
-        var prefsWindow = new PrefsWindow(_prefs);
-        prefsWindow.Owner = this;
-        prefsWindow.ShowDialog();
-        _prefs.Save();
-        Topmost = _prefs.WindowTopmost;
-        UpdateStatusBar();
+        var prefsWindow = new PrefsWindow(_prefs) { Owner = this };
+        if (prefsWindow.ShowDialog() == true)
+        {
+            _prefs.CopyFrom(prefsWindow.EditedPrefs);
+            _prefs.Save();
+            Topmost = _prefs.WindowTopmost;
+            UpdateStatusBar();
+        }
     }
 
     /// <summary>双击行：在资源管理器中打开所在目录并选中该文件。</summary>
@@ -275,7 +277,7 @@ public partial class MainWindow : Window
     {
         _statusDirty = false;
         if (StatusText != null)
-            StatusText.Text = _statusCalc.Calculate(_files.Items, _prefs, quitWhenDone: false);
+            StatusText.Text = _statusCalc.Calculate(_files.GetStatusTotals(), _prefs, quitWhenDone: false);
     }
 
     private void OnQueueFinished()

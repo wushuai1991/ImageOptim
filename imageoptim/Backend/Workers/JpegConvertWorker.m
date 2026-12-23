@@ -11,6 +11,8 @@
 #import <ImageIO/ImageIO.h>
 #import <CoreGraphics/CoreGraphics.h>
 #include <unistd.h>
+#include <signal.h>
+#include <stdatomic.h>
 
 @implementation JpegConvertWorker
 
@@ -40,11 +42,14 @@
 }
 
 - (NSURL *)tempPath {
-    static int uid = 0;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ uid = getpid() << 12; });
+    static _Atomic int uid = 0;
+    if (atomic_load(&uid) == 0) {
+        int expected = 0;
+        atomic_compare_exchange_strong(&uid, &expected, getpid() << 12);
+    }
+    int counter = atomic_fetch_add(&uid, 1);
     NSString *filename = [NSString stringWithFormat:@"ImageOptim.%@.%x.%x.jpg",
-                          [self className], (unsigned int)([Job hash] ^ [self hash]), uid++];
+                          [self className], (unsigned int)([Job hash] ^ [self hash]), (unsigned int)counter];
     return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:filename]];
 }
 
@@ -205,8 +210,7 @@
         return nil;
     }
 
-    NSString *name = [NSString stringWithFormat:@"ImageOptim.dwebp.%x.%u.png",
-                      (unsigned int)[self hash], arc4random_uniform(1000000)];
+    NSString *name = [NSString stringWithFormat:@"ImageOptim.dwebp.%@.png", [[NSUUID UUID] UUIDString]];
     NSURL *outURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
 
     NSTask *task = [NSTask new];
@@ -217,13 +221,38 @@
     task.standardOutput = pipe;
     task.standardError = pipe;
 
+    dispatch_queue_t timerQueue = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
+    __weak NSTask *weakTask = task;
+    dispatch_block_t watchdog = dispatch_block_create(0, ^{
+        NSTask *strongTask = weakTask;
+        if (!strongTask.isRunning) {
+            return;
+        }
+        IOWarn(@"dwebp exceeded 120s for %@, terminating pid %d", srcURL.path, strongTask.processIdentifier);
+        @try {
+            [strongTask terminate];
+        } @catch (NSException *e) {
+            IOWarn(@"Terminating dwebp failed: %@", e);
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), timerQueue, ^{
+            NSTask *delayedTask = weakTask;
+            if (!delayedTask.isRunning) {
+                return;
+            }
+            kill(delayedTask.processIdentifier, SIGKILL);
+        });
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC), timerQueue, watchdog);
+
     @try {
         [task launch];
         [task waitUntilExit];
     } @catch (NSException *e) {
         IOWarn(@"dwebp failed to start for %@: %@", srcURL.path, e);
+        dispatch_block_cancel(watchdog);
         return nil;
     }
+    dispatch_block_cancel(watchdog);
 
     if (task.terminationStatus != 0 || [File byteSize:outURL] == 0) {
         IOWarn(@"dwebp exited with %d for %@", task.terminationStatus, srcURL.path);

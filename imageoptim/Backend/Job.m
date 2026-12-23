@@ -249,18 +249,26 @@
         return YES; // no attributes to remove
     }
 
-    char nameBuf[size];
-    memset(nameBuf, 0, size);
+    char *nameBuf = malloc((size_t)size);
+    if (!nameBuf) {
+        IOWarn("Out of memory reading extended attrs of %@", path.path);
+        return NO;
+    }
 
-    size = listxattr(fileSystemPath, nameBuf, size, 0);
+    size = listxattr(fileSystemPath, nameBuf, (size_t)size, 0);
     if (size <= 0) {
+        free(nameBuf);
         return NO; // failed to read promised attrs
     }
 
-    int i = 0;
+    ssize_t i = 0;
     while (i < size) {
         char *utf8name = &nameBuf[i];
-        i += strlen(utf8name) + 1; // attrs are 0-terminated one after another
+        size_t nameLen = strlen(utf8name);
+        if (nameLen == 0) {
+            break;
+        }
+        i += (ssize_t)nameLen + 1; // attrs are 0-terminated one after another
 
         NSString *name = @(utf8name);
         if (extAttrToRemove[name]) {
@@ -268,11 +276,13 @@
                 IODebug("Removed %s from %@", utf8name, path.path);
             } else {
                 IOWarn("Can't remove %s from %@", utf8name, path.path);
+                free(nameBuf);
                 return NO;
             }
         }
     }
 
+    free(nameBuf);
     return YES;
 }
 
@@ -283,7 +293,9 @@
     if ([fm trashItemAtURL:path resultingItemURL:returning error:err]) {
         return YES;
     }
-    IOWarn("Recovering trashing error %@", *err); // may fail on network drives
+    if (err) {
+        IOWarn("Recovering trashing error %@", *err); // may fail on network drives
+    }
     sleep(1); // network drives lag?
 
     if (![fm fileExistsAtPath:path.path]) {
@@ -291,13 +303,25 @@
         return YES;
     }
 
-    NSURL *trashedPath = [[[NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES] URLByAppendingPathComponent:@".Trash"] URLByAppendingPathComponent:[path lastPathComponent]];
-    [fm removeItemAtURL:trashedPath error:nil];
+    // 兜底直接放到 ~/.Trash，但不能覆盖/删除里面已有的同名文件（那会永久销毁用户之前丢弃的文件）。
+    // 同名时追加 " 2"、" 3"… 找一个空位。
+    NSURL *trashDir = [[NSURL fileURLWithPath:NSHomeDirectory() isDirectory:YES] URLByAppendingPathComponent:@".Trash" isDirectory:YES];
+    NSString *baseName = [path lastPathComponent];
+    for (NSUInteger i = 0; i < 10000; i++) {
+        NSString *candidateName = i == 0 ? baseName : [NSString stringWithFormat:@"%@ %lu", baseName, (unsigned long)(i + 1)];
+        NSURL *trashedPath = [trashDir URLByAppendingPathComponent:candidateName];
+        if ([fm fileExistsAtPath:trashedPath.path]) {
+            continue;
+        }
 
-    if ([fm moveItemAtURL:path toURL:trashedPath error:err]) {
-        if (returning) *returning = trashedPath;
-        return YES;
+        if ([fm moveItemAtURL:path toURL:trashedPath error:err]) {
+            if (returning) *returning = trashedPath;
+            return YES;
+        }
+        IOWarn("Can't move %@ to %@: %@", path.path, trashedPath.path, err ? *err : nil);
+        return NO;
     }
+    IOWarn("Gave up finding a free name in Trash for %@", path.path);
     return NO;
 }
 

@@ -98,6 +98,18 @@ public abstract class Worker
         {
             if (!process.Start())
                 return -1;
+            if (Job.Prefs.RunLowPriority)
+            {
+                try
+                {
+                    process.PriorityClass = ProcessPriorityClass.BelowNormal;
+                }
+                catch (Exception ex)
+                {
+                    // 某些受保护/快速退出的进程不允许改优先级，不影响优化本身
+                    Log.Info($"设置低优先级失败 pid={SafePid(process)}: {ex.Message}");
+                }
+            }
         }
         catch (Exception ex)
         {

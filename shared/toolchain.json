@@ -78,6 +78,8 @@
       {
         "id": "jpegli",
         "name": "jpegli",
+        "platforms": ["windows"],
+        "note": "macOS 侧没有 jpegli（需额外打 libjxl 二进制），契约登记为 Windows 专有",
         "when": [{ "mode": "Jpegli" }]
       },
       {
@@ -119,6 +121,8 @@
       {
         "id": "jpegli",
         "name": "jpegli",
+        "platforms": ["windows"],
+        "note": "macOS 侧没有 jpegli（需额外打 libjxl 二进制），契约登记为 Windows 专有",
         "when": [
           { "mode": "Best" },
           { "pref": "JpegliEnabled" }

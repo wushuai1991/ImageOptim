@@ -54,7 +54,7 @@
         type = FILETYPE_JPEG;
     } else if (0 == memcmp(fileHeaderBytes, gifheader, sizeof(gifheader))) {
         type = FILETYPE_GIF;
-    } else if (0 == memcmp(fileHeaderBytes, svgheader, sizeof(svgheader)) || [aPath.pathExtension isEqualToString:@"svg"]) {
+    } else if (0 == memcmp(fileHeaderBytes, svgheader, sizeof(svgheader)) || [[aPath.pathExtension lowercaseString] isEqualToString:@"svg"]) {
         type = FILETYPE_SVG;
     } else if (0 == memcmp(fileHeaderBytes, bmpheader, sizeof(bmpheader))) {
         type = FILETYPE_BMP;

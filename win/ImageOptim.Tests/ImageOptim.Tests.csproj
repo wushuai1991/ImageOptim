@@ -22,6 +22,12 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
 
+  <!-- xunit 2.x 不会自动注入全局 using，测试文件里没有写 using Xunit; -->
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\ImageOptim\ImageOptim.csproj" />
   </ItemGroup>

@@ -672,9 +672,10 @@ static NSArray<NSString *> *IMStatusObservedKeys(void) {
 }
 
 - (void)updateBusyState {
+    BOOL wasBusy = isBusy;
     BOOL currentlyBusy = [jobQueue isBusy];
 
-    if (isBusy != currentlyBusy) {
+    if (wasBusy != currentlyBusy) {
         [self willChangeValueForKey:@"isBusy"];
         isBusy = currentlyBusy;
         [self didChangeValueForKey:@"isBusy"];
@@ -682,7 +683,8 @@ static NSArray<NSString *> *IMStatusObservedKeys(void) {
         [self updateStoppableState];
     }
 
-    if (!currentlyBusy) {
+    // 只在 busy → idle 的边沿发一次完成通知，避免重复触发 Dock 弹跳/自动退出检查
+    if (wasBusy && !currentlyBusy) {
         [[NSNotificationCenter defaultCenter] postNotificationName:kJobQueueFinished object:self];
     }
 }
@@ -754,6 +756,7 @@ static NSArray<NSString *> *IMStatusObservedKeys(void) {
     }
     if (types & SVG_ENABLED) {
         [extensions addObject:@"svg"];
+        [extensions addObject:@"SVG"];
     }
     if (types & BMP_ENABLED) {
         [extensions addObject:@"bmp"];
@@ -782,7 +785,7 @@ static NSArray<NSString *> *IMStatusObservedKeys(void) {
         [fileTypes addObjectsFromArray:@[ @"gif", @"GIF", NSFileTypeForHFSTypeCode('GIFf'), @"public.gif", @"image/gif" ]];
     }
     if (types & SVG_ENABLED) {
-        [fileTypes addObjectsFromArray:@[ @"svg", @"public.svg-image", @"image/svg" ]];
+        [fileTypes addObjectsFromArray:@[ @"svg", @"SVG", @"public.svg-image", @"image/svg" ]];
     }
     if (types & BMP_ENABLED) {
         [fileTypes addObjectsFromArray:@[ @"bmp", @"BMP", NSFileTypeForHFSTypeCode('BMP '), @"public.bmp", @"com.microsoft.bmp", @"image/bmp" ]];

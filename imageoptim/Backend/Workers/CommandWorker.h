@@ -24,6 +24,11 @@
 - (void)launchTask;
 - (BOOL)waitUntilTaskExit;
 
+/// 外部工具的执行超时（秒）。默认 5 分钟兜底，<= 0 表示由子类自行管理看门狗。
+- (NSTimeInterval)taskTimeout;
+/// 取消 launchTask 时启动的超时看门狗（工具正常退出后调用）。
+- (void)cancelWatchdog;
+
 // gets the path of the executable
 - (NSString *)executablePathForKey:(NSString *)prefsName bundleName:(NSString *)resourceName;
 

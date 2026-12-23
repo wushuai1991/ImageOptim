@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace ImageOptim;
 
@@ -18,16 +19,48 @@ public sealed partial class Job
     /// </param>
     public void Start(SemaphoreSlim? processBudget = null)
     {
-        Run(processBudget);
+        var runId = BeginQueued();
+        Run(processBudget, runId);
+    }
+
+    internal void StartForRun(SemaphoreSlim? processBudget, int runId)
+    {
+        Run(processBudget, runId);
     }
 
     /// <summary>同步执行整个优化流程。名字不带 Async：这里没有任何 await，调用方需自己安排线程。</summary>
-    private void Run(SemaphoreSlim? processBudget)
+    private void Run(SemaphoreSlim? processBudget, int runId)
     {
         var runCts = new CancellationTokenSource();
+        bool stale;
+        bool stoppedBeforeStart;
         lock (_lock)
         {
-            _runCts = runCts;
+            stale = _runGeneration != runId;
+            stoppedBeforeStart = !stale && _stopRequested;
+            if (stoppedBeforeStart)
+            {
+                _isDone = true;
+                _active = false;
+                _workers.Clear();
+            }
+            else if (!stale)
+            {
+                _runCts = runCts;
+                _currentRunId = runId;
+            }
+        }
+        if (stale)
+        {
+            runCts.Dispose();
+            return;
+        }
+        if (stoppedBeforeStart)
+        {
+            runCts.Dispose();
+            SetStatus("wait", 1, "已停止");
+            Publish();
+            return;
         }
 
         try
@@ -87,19 +120,47 @@ public sealed partial class Job
             var fileHash = ResultsCache.ComputeHash(settingsHash, FilePath);
             if (_cache.HasResult(fileHash))
             {
+                if (IsStopping(runCts.Token))
+                {
+                    if (IsRunCurrent(runId))
+                    {
+                        Cleanup();
+                        lock (_lock) { _isDone = true; }
+                        SetStatus("wait", 1, "已停止");
+                    }
+                    return;
+                }
                 SetStatus("noopt", 5, "文件无法进一步优化");
                 lock (_lock) { _isDone = true; _wipInput = null; }
                 Publish();
                 return;
             }
 
+            bool stopNow = false;
             lock (_lock)
             {
-                _isDone = false;
-                _isFailed = false;
-                _stopping = false;
-                _workers.Clear();
-                _workers.AddRange(workers);
+                if (_stopRequested || _runGeneration != runId)
+                {
+                    stopNow = true;
+                }
+                else
+                {
+                    _isDone = false;
+                    _isFailed = false;
+                    _stopping = false;
+                    _workers.Clear();
+                    _workers.AddRange(workers);
+                }
+            }
+            if (stopNow)
+            {
+                if (IsRunCurrent(runId))
+                {
+                    Cleanup();
+                    lock (_lock) { _isDone = true; }
+                    SetStatus("wait", 1, "已停止");
+                }
+                return;
             }
 
             // 两阶段执行，与 macOS 的 runFirst / runLater 一致：
@@ -118,9 +179,9 @@ public sealed partial class Job
 
             foreach (var w in firstRun)
             {
-                if (IsStopping())
+                if (IsStopping(runCts.Token))
                     break;
-                RunWorkerSerially(w, CurrentBestInput(input), processBudget);
+                RunWorkerSerially(w, CurrentBestInput(input), processBudget, runCts.Token);
             }
 
             // 阶段二的输入只取一次：避免同阶段内的工人互相看到对方结果，
@@ -130,7 +191,7 @@ public sealed partial class Job
             var running = new List<Task>(runLater.Count);
             foreach (var w in runLater)
             {
-                if (IsStopping())
+                if (IsStopping(runCts.Token))
                     break;
 
                 var worker = w;
@@ -141,7 +202,7 @@ public sealed partial class Job
                         await processBudget.WaitAsync().ConfigureAwait(false);
                     try
                     {
-                        RunOneWorker(worker, chainedInput);
+                        RunOneWorker(worker, chainedInput, runCts.Token);
                     }
                     finally
                     {
@@ -152,9 +213,9 @@ public sealed partial class Job
             Task.WaitAll(running.ToArray());
 
             // 最后一步：以最优无损结果为输入转成 JPEG
-            if (convertWorker != null && !IsStopping())
+            if (convertWorker != null && !IsStopping(runCts.Token))
             {
-                RunWorkerSerially(convertWorker, CurrentBestInput(input), processBudget);
+                RunWorkerSerially(convertWorker, CurrentBestInput(input), processBudget, runCts.Token);
             }
 
             lock (_lock)
@@ -162,27 +223,43 @@ public sealed partial class Job
                 _workers.Clear();
             }
 
-            if (IsStopping())
+            if (IsStopping(runCts.Token))
             {
                 // 被停止时不保存，并清理已采纳的临时文件，避免 %TEMP% 堆积
-                Cleanup();
-                SetStatus("wait", 1, "已停止");
+                if (IsRunCurrent(runId))
+                {
+                    Cleanup();
+                    lock (_lock) { _isDone = true; }
+                    SetStatus("wait", 1, "已停止");
+                }
                 return;
             }
 
-            SaveResultAndUpdateStatus(settingsHash, input);
+            SaveResultAndUpdateStatus(settingsHash);
         }
         catch (Exception ex)
         {
-            SetError("内部错误：" + ex.Message);
+            if (IsRunCurrent(runId))
+                SetError("内部错误：" + ex.Message);
+            Log.Warn($"任务内部错误 {FilePath}: {ex}");
         }
         finally
         {
+            bool current;
             lock (_lock)
             {
-                _runCts = null;
+                if (_runCts == runCts)
+                    _runCts = null;
+                current = _runGeneration == runId;
+                if (current)
+                {
+                    _currentRunId = 0;
+                    _active = false;
+                }
             }
-            Publish();
+            runCts.Dispose();
+            if (current)
+                Publish();
         }
     }
 
@@ -200,14 +277,14 @@ public sealed partial class Job
     /// 这类工具有副作用（有损压缩 / 剥离元数据），必须一个接一个跑，
     /// 后者才能基于前者的结果继续压缩。
     /// </summary>
-    private void RunWorkerSerially(Worker worker, ImageFile input, SemaphoreSlim? processBudget)
+    private void RunWorkerSerially(Worker worker, ImageFile input, SemaphoreSlim? processBudget, CancellationToken token)
     {
         // 这里调用方本身跑在专职线程上，同步等预算是可以接受的
         if (processBudget != null)
             processBudget.Wait();
         try
         {
-            RunOneWorker(worker, input);
+            RunOneWorker(worker, input, token);
         }
         finally
         {
@@ -221,9 +298,9 @@ public sealed partial class Job
     /// _wipInput.Path 就指向 tempPath，删了会导致后续 SaveResultLocked 读不到文件。
     /// 被后续更小结果顶替时，SetFileOptimized 会删掉旧的；未被采纳的由此处兜底删除。
     /// </summary>
-    private void RunOneWorker(Worker worker, ImageFile input)
+    private void RunOneWorker(Worker worker, ImageFile input, CancellationToken token)
     {
-        if (IsStopping())
+        if (IsStopping(token))
             return;
 
         var name = worker.GetType().Name.Replace("Worker", "");
@@ -254,15 +331,20 @@ public sealed partial class Job
 
     private byte[] ComputeSettingsHash(List<Worker> workers)
     {
-        // 与 macOS 版对齐：SHA-256 + 版本字节 4（macOS 的 settingsHash 前缀也从 "3" 升到了 "4"）。
-        // 版本号随算法一起提升，旧缓存（MD5 / 版本 3）自然全部失效，不需要迁移逻辑。
+        // 与 macOS 版对齐：SHA-256 + 版本字节 5（macOS 的前缀也升到了 "5"）。
+        // 必须把 Worker 类型名也哈希进去：不同工具的 SettingsIdentifier 可能撞值
+        // （如 svgo/svgcleaner 同为 5/6、pngquant 质量 62 与 zopfli level 4 同为 62），
+        // 只哈希整数会在切换工具后误命中旧缓存。版本号升位让旧缓存自然失效。
         using var sha256 = SHA256.Create();
         using var ms = new MemoryStream();
-        ms.WriteByte(4);
+        ms.WriteByte(5);
         foreach (var w in workers)
         {
+            var typeBytes = Encoding.UTF8.GetBytes(w.GetType().Name);
+            ms.Write(BitConverter.GetBytes(typeBytes.Length));
+            ms.Write(typeBytes, 0, typeBytes.Length);
             var id = BitConverter.GetBytes(w.SettingsIdentifier);
-            ms.Write(id);
+            ms.Write(id, 0, id.Length);
         }
         return sha256.ComputeHash(ms.ToArray());
     }

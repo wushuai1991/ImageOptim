@@ -28,21 +28,23 @@ public sealed class ImageFile
         if (!info.Exists || info.Length == 0)
             return new ImageFile(path, 0, FileType.Unknown);
 
-        // WebP 需要看 RIFF(0-3) 和 WEBP(8-11) 两段，所以头要从 6 字节扩到 12
+        // WebP 需要看 RIFF(0-3) 和 WEBP(8-11) 两段，所以头读满 12 字节；
+        // 但其他格式（极简 SVG/BMP/GIF）可能不足 12 字节，不能因为读不满就直接判 Unknown。
         var header = new byte[12];
+        int read;
         using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
-            int read = fs.Read(header, 0, header.Length);
-            if (read < header.Length)
+            read = fs.Read(header, 0, header.Length);
+            if (read < 6)
                 return new ImageFile(path, info.Length, FileType.Unknown);
         }
 
-        var type = DetectType(header, path);
+        var type = DetectType(header, read, path);
         return new ImageFile(path, info.Length, type);
     }
 
     /// <summary>根据文件头魔数判断类型。</summary>
-    private static FileType DetectType(byte[] h, string path)
+    private static FileType DetectType(byte[] h, int length, string path)
     {
         // PNG: 89 50 4E 47 0D 0A
         if (h[0] == 0x89 && h[1] == 0x50 && h[2] == 0x4E && h[3] == 0x47 && h[4] == 0x0D && h[5] == 0x0A)
@@ -64,8 +66,9 @@ public sealed class ImageFile
         if (h[0] == 'B' && h[1] == 'M')
             return FileType.Bmp;
 
-        // WebP: "RIFF" .... "WEBP"
-        if (h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F' &&
+        // WebP: "RIFF" .... "WEBP"（需要完整 12 字节头）
+        if (length >= 12 &&
+            h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F' &&
             h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P')
             return FileType.Webp;
 

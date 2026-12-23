@@ -84,7 +84,6 @@ public sealed class Preferences
     //     按 CPU 逻辑核心数（如 32 核）并发而同时启动几十个外部进程拖垮系统。
     public int RunConcurrentFiles { get; set; } = Math.Min(4, Environment.ProcessorCount);
     public int RunConcurrentDirscans { get; set; } = Math.Max(1, (int)Math.Ceiling(Environment.ProcessorCount / 3.9));
-    public int RunConcurrentFileops { get; set; } = 2;
     public bool RunLowPriority { get; set; } = false;
     public bool BounceDock { get; set; } = true;
 
@@ -127,16 +126,69 @@ public sealed class Preferences
 
     public void Save()
     {
+        var tempPath = PrefsPath + ".tmp";
         try
         {
             Directory.CreateDirectory(PrefsDir);
             var json = JsonSerializer.Serialize(this, JsonOpts);
-            File.WriteAllText(PrefsPath, json);
+            File.WriteAllText(tempPath, json);
+            // 临时文件 + 原子替换：直接覆盖写下半截崩溃/断电会把 prefs.json 留成截断 JSON
+            File.Move(tempPath, PrefsPath, overwrite: true);
         }
         catch (Exception ex)
         {
             Log.Warn($"保存设置失败 {PrefsPath}: {ex.Message}");
+            try
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+            catch (Exception cleanupEx)
+            {
+                Log.Info($"清理设置临时文件失败 {tempPath}: {cleanupEx.Message}");
+            }
         }
+    }
+
+    /// <summary>供偏好设置对话框编辑的副本：点「取消」时丢弃，不污染运行中的设置对象。</summary>
+    public Preferences Clone() => (Preferences)MemberwiseClone();
+
+    /// <summary>把对话框确认后的副本写回原对象（属性较多，集中维护避免遗漏）。</summary>
+    public void CopyFrom(Preferences other)
+    {
+        LossyEnabled = other.LossyEnabled;
+        JpegOptimMaxQuality = other.JpegOptimMaxQuality;
+        PngMinQuality = other.PngMinQuality;
+        GifQuality = other.GifQuality;
+        AdvPngEnabled = other.AdvPngEnabled;
+        AdvPngLevel = other.AdvPngLevel;
+        JpegToolMode = other.JpegToolMode;
+        JpegliEnabled = other.JpegliEnabled;
+        JpegOptimEnabled = other.JpegOptimEnabled;
+        JpegTranStripAll = other.JpegTranStripAll;
+        JpegTranEnabled = other.JpegTranEnabled;
+        OptiPngEnabled = other.OptiPngEnabled;
+        PngCrush2Enabled = other.PngCrush2Enabled;
+        PngOutEnabled = other.PngOutEnabled;
+        PngOutRemoveChunks = other.PngOutRemoveChunks;
+        ZopfliEnabled = other.ZopfliEnabled;
+        GifsicleEnabled = other.GifsicleEnabled;
+        SvgcleanerEnabled = other.SvgcleanerEnabled;
+        GuetzliEnabled = other.GuetzliEnabled;
+        PreservePermissions = other.PreservePermissions;
+        PreserveDates = other.PreserveDates;
+        RemoveOriginal = other.RemoveOriginal;
+        RemoveOriginalToRecycleBin = other.RemoveOriginalToRecycleBin;
+        ConvertToJpegEnabled = other.ConvertToJpegEnabled;
+        ConvertToJpegRemoveOriginal = other.ConvertToJpegRemoveOriginal;
+        ConvertToJpegOutputDir = other.ConvertToJpegOutputDir;
+        RunConcurrentFiles = other.RunConcurrentFiles;
+        RunConcurrentDirscans = other.RunConcurrentDirscans;
+        RunLowPriority = other.RunLowPriority;
+        BounceDock = other.BounceDock;
+        WindowTopmost = other.WindowTopmost;
+        AddFilesThreshold = other.AddFilesThreshold;
+        JpegTranStripAllSetByGuetzli = other.JpegTranStripAllSetByGuetzli;
     }
 
     /// <summary>根据启用工具计算支持的文件扩展名列表。</summary>

@@ -8,15 +8,21 @@ public sealed class PngoutWorker : Worker
     private readonly int _level;
     private readonly bool _removeChunks;
     private readonly int _requestedLevel;
+    private readonly int _timelimitBit;
 
     public PngoutWorker(Job job, int level, Preferences prefs) : base(job)
     {
         _level = level == 0 ? 2 : (level >= 4 ? 0 : 1);
         _requestedLevel = level;
         _removeChunks = prefs.PngOutRemoveChunks;
+        // 与 macOS 对齐：settingsIdentifier 也区分 timelimit 档位（文件较大时 timelimit >= 60s），
+        // 否则大图/小图共享同一缓存键，切换文件大小后可能误命中旧结果。
+        long byteSize = job.CurrentInputByteSize;
+        int timelimit = (int)Math.Min(8 + level * 13, 10 + byteSize / 1024);
+        _timelimitBit = timelimit < 60 ? 1 : 0;
     }
 
-    public override int SettingsIdentifier => _level * 4 + (_removeChunks ? 2 : 0);
+    public override int SettingsIdentifier => _level * 4 + (_removeChunks ? 2 : 0) + _timelimitBit;
 
     public override bool MakesNonOptimizingModifications => _removeChunks;
 

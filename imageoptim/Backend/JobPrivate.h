@@ -51,6 +51,8 @@ NS_ASSUME_NONNULL_BEGIN
 // 否则主实现的 -Wincomplete-implementation 与分类的 -Wobjc-protocol-method-implementation 都会报警。
 - (void)enqueueWorkersInCPUQueue:(NSOperationQueue *)queue fileIOQueue:(NSOperationQueue *)fileIOQueue serialQueue:(dispatch_queue_t)serialQueue defaults:(NSUserDefaults *)defaults;
 - (void)doEnqueueWorkersInCPUQueue:(NSOperationQueue *)queue serialQueue:(dispatch_queue_t)serialQueue defaults:(NSUserDefaults *)defaults;
+/// actualEnqueue 在真正执行前被取消（停止排队中的文件）时收尾，避免 isBusy 永久为 YES。
+- (void)enqueueCancelled:(NSOperation *)op;
 @end
 
 NS_ASSUME_NONNULL_END

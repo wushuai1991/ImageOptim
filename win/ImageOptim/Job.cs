@@ -54,6 +54,12 @@ public sealed partial class Job
     private bool _isDone;
     private bool _isFailed;
     private bool _stopping;
+    private bool _stopRequested;
+    // 每次入队递增。停止排队中的任务后重新入队时，旧任务凭 generation 识别自己已过期，
+    // 避免旧任务在重置 _stopRequested 后继续跑一遍。
+    private int _runGeneration;
+    private int _currentRunId;
+    private bool _active;
 
     private readonly List<Worker> _workers = new();
     private readonly Dictionary<string, (long fileSize, double ratio)> _bestTools = new();
@@ -173,17 +179,56 @@ public sealed partial class Job
 
     public bool IsBusy { get { lock (_lock) return IsBusyLocked(); } }
 
-    private bool IsStopping() { lock (_lock) return _stopping; }
+    private bool IsStopping(CancellationToken token = default)
+    {
+        lock (_lock)
+            return token.IsCancellationRequested || _stopping || _stopRequested ||
+                   (_currentRunId != 0 && _currentRunId != _runGeneration);
+    }
+
+    /// <summary>排入队列（等待信号量前）调用：登记新一轮运行，返回其 generation。</summary>
+    internal int BeginQueued()
+    {
+        CancellationTokenSource? previousCts;
+        int runId;
+        lock (_lock)
+        {
+            previousCts = _runCts;
+            _runCts = null;
+            _stopRequested = false;
+            _stopping = false;
+            _isDone = false;
+            _isFailed = false;
+            _active = true;
+            runId = ++_runGeneration;
+        }
+        if (previousCts != null)
+        {
+            try { previousCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+        return runId;
+    }
+
+    /// <summary>当前 generation 是否仍是这个 runId（等待信号量期间可能已被重新入队或停止）。</summary>
+    internal bool IsRunCurrent(int runId)
+    {
+        lock (_lock)
+            return _runGeneration == runId;
+    }
 
     public bool Stop()
     {
         CancellationTokenSource? cts;
         lock (_lock)
         {
-            if (_isDone || _workers.Count == 0)
+            // 排队等待信号量期间也算可停止（以前这里要求 _workers.Count > 0，
+            // 导致批量添加时点「停止」对排队中的文件完全无效）
+            if (_isDone || !_active)
                 return false;
 
             _stopping = true;
+            _stopRequested = true;
             _workers.Clear();
             cts = _runCts;
         }
@@ -256,6 +301,18 @@ public sealed partial class Job
         {
             // 临时文件删不掉会在 %TEMP% 里堆积，值得记一笔
             Log.Warn($"删除临时文件失败 {path}: {ex.Message}");
+        }
+    }
+
+    internal Preferences Prefs => _prefs;
+
+    /// <summary>当前待处理输入文件的字节数（工具构建阶段读取，用于与 macOS 的 timelimit 位对齐）。</summary>
+    internal long CurrentInputByteSize
+    {
+        get
+        {
+            lock (_lock)
+                return (_wipInput ?? _initialInput)?.ByteSize ?? 0;
         }
     }
 }
