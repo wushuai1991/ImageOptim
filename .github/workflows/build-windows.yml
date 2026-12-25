@@ -6,6 +6,8 @@ on:
     branches: [ main, master ]
     tags:
       - 'v*'
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 # 同一分支的新提交取消上一次未完成的构建

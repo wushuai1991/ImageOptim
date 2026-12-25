@@ -41,7 +41,6 @@ public sealed class JobQueue
     public Job AddFile(string path)
     {
         var job = new Job(path, _cache, _prefs);
-        job.StateChanged += OnJobStateChanged;
         Requeue(job);
         return job;
     }
@@ -220,11 +219,6 @@ public sealed class JobQueue
             Log.Info($"扫描目录中断 {path}: {ex.Message}");
         }
         return result;
-    }
-
-    private void OnJobStateChanged()
-    {
-        // Job 完成时不再影响队列忙碌计数（由 Begin/End 维护）
     }
 
     private void BeginActive()
