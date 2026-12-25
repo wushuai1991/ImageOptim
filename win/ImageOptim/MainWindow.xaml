@@ -7,12 +7,53 @@
         AllowDrop="True"
         DragOver="Window_DragOver"
         Drop="Window_Drop"
-        Background="#F5F5F7"
+        Background="{DynamicResource WindowBgBrush}"
         FontFamily="Segoe UI"
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <local:StatusToSymbolConverter x:Key="StatusSymbol" />
         <local:StatusToBrushConverter x:Key="StatusBrush" />
+
+        <!-- 列表表头：颜色走主题资源，深浅色可动态切换 -->
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource HeaderBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,1,1" />
+            <Setter Property="Padding" Value="8,7" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridColumnHeader">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 单元格：去掉系统选中色，由行样式统一负责背景 -->
+        <Style TargetType="DataGridCell">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- 底栏矢量图标（24x24 线框）：不依赖图标字体，避免字形随系统版本变化或缺失 -->
         <StreamGeometry x:Key="IconAddFile">M14,3 H7 A2,2 0 0 0 5,5 V19 A2,2 0 0 0 7,21 H17 A2,2 0 0 0 19,19 V8 Z M14,3 V8 H19 M12,12.5 V16.5 M10,14.5 H14</StreamGeometry>
@@ -39,7 +80,7 @@
             <Setter Property="Padding" Value="0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="#3C3C43" />
+            <Setter Property="Foreground" Value="{DynamicResource IconFgBrush}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -53,15 +94,15 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#E4E4E9" />
-                                <Setter Property="Foreground" Value="#1C1C1E" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource IconHoverBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource IconHoverFgBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#D3D3DA" />
-                                <Setter Property="Foreground" Value="#1C1C1E" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource IconPressedBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource IconHoverFgBrush}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#ECECF0" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource IconFocusBgBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.35" />
@@ -89,10 +130,10 @@
         </Grid.RowDefinitions>
 
         <!-- 顶部提示栏 -->
-        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Background="{DynamicResource SurfaceBgBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
             <StackPanel Margin="16,14" Orientation="Horizontal">
                 <TextBlock x:Name="DropHintText" Text="将图片文件或文件夹拖放到此处（或在资源管理器里复制文件后按 Ctrl+V），也可点击右下角按钮添加文件或文件夹"
-                           FontSize="13" Foreground="#555555" VerticalAlignment="Center" />
+                           FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
             </StackPanel>
         </Border>
 
@@ -106,21 +147,22 @@
                   HeadersVisibility="Column"
                   SelectionMode="Extended"
                   GridLinesVisibility="None"
-                  Background="#FFFFFF"
-                  RowBackground="#FFFFFF"
-                  AlternatingRowBackground="#FAFAFA"
+                  AlternationCount="2"
+                  Background="{DynamicResource SurfaceBgBrush}"
+                  Foreground="{DynamicResource TextPrimaryBrush}"
                   BorderThickness="0"
                   EnableRowVirtualization="True"
                   AllowDrop="True"
                   DragOver="Window_DragOver"
                   Drop="Window_Drop">
             <DataGrid.Columns>
-                <DataGridTemplateColumn Header="" Width="32" IsReadOnly="True">
+                <!-- 处理状态：图标化（○ 等待 / ● 处理中 / ✓ 成功 / — 无需优化 / ✕ 失败），悬停行可看状态文字 -->
+                <DataGridTemplateColumn Header="状态" Width="48" IsReadOnly="True">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding StatusImage, Converter={StaticResource StatusSymbol}}"
                                        Foreground="{Binding StatusImage, Converter={StaticResource StatusBrush}}"
-                                       FontSize="14" FontWeight="Bold"
+                                       FontSize="15" FontWeight="Bold"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
@@ -135,39 +177,43 @@
                     </DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>
 
-                <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="150" IsReadOnly="True">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="VerticalAlignment" Value="Center" />
-                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-
-                <DataGridTextColumn Header="优化后大小" Binding="{Binding ByteSizeOptimizedText}" Width="110" IsReadOnly="True" />
                 <DataGridTextColumn Header="原始大小" Binding="{Binding ByteSizeOriginalText}" Width="110" IsReadOnly="True" />
+                <DataGridTextColumn Header="优化后大小" Binding="{Binding ByteSizeOptimizedText}" Width="110" IsReadOnly="True" />
                 <DataGridTextColumn Header="节省" Binding="{Binding PercentOptimizedText}" Width="90" IsReadOnly="True" />
                 <DataGridTextColumn Header="最佳工具" Binding="{Binding BestToolName}" Width="150" IsReadOnly="True" />
             </DataGrid.Columns>
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
                     <Setter Property="MinHeight" Value="30" />
+                    <Setter Property="Background" Value="{DynamicResource SurfaceBgBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                     <Setter Property="ToolTip" Value="{Binding StatusText}" />
                     <!-- 双击行：在资源管理器中打开所在目录并选中该文件 -->
                     <EventSetter Event="MouseDoubleClick" Handler="FileRow_MouseDoubleClick" />
+                    <Style.Triggers>
+                        <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                            <Setter Property="Background" Value="{DynamicResource SurfaceAltBgBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource RowHoverBgBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource RowSelectedBgBrush}" />
+                        </Trigger>
+                    </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>
         </DataGrid>
 
         <!-- 状态栏与按钮 -->
-        <Border Grid.Row="2" Background="#F0F0F0" BorderBrush="#E0E0E0" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Background="{DynamicResource StatusBarBgBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="16,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="#333333"
+                <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">

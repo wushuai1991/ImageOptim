@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 浅色主题（默认），与 Themes/Dark.xaml 共用同一组键名 -->
+    <SolidColorBrush x:Key="WindowBgBrush" Color="#F5F5F7" />
+    <SolidColorBrush x:Key="SurfaceBgBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SurfaceAltBgBrush" Color="#FAFAFA" />
+    <SolidColorBrush x:Key="StatusBarBgBrush" Color="#F0F0F0" />
+    <SolidColorBrush x:Key="DividerBrush" Color="#E0E0E0" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1C1C1E" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#555555" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#666666" />
+    <SolidColorBrush x:Key="RowHoverBgBrush" Color="#EEF4FB" />
+    <SolidColorBrush x:Key="RowSelectedBgBrush" Color="#D6E7F8" />
+    <SolidColorBrush x:Key="HeaderBgBrush" Color="#F7F7F9" />
+    <SolidColorBrush x:Key="IconFgBrush" Color="#3C3C43" />
+    <SolidColorBrush x:Key="IconHoverFgBrush" Color="#1C1C1E" />
+    <SolidColorBrush x:Key="IconHoverBgBrush" Color="#E4E4E9" />
+    <SolidColorBrush x:Key="IconPressedBgBrush" Color="#D3D3DA" />
+    <SolidColorBrush x:Key="IconFocusBgBrush" Color="#ECECF0" />
+    <SolidColorBrush x:Key="InputBgBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#C6C6CC" />
+    <SolidColorBrush x:Key="ControlBgBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ControlHoverBgBrush" Color="#E9E9EF" />
+    <SolidColorBrush x:Key="ControlPressedBgBrush" Color="#DCDCE3" />
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="#C6C6CC" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#0078D4" />
+</ResourceDictionary>

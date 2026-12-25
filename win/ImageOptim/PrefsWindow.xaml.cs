@@ -6,6 +6,9 @@ namespace ImageOptim;
 public partial class PrefsWindow : Window
 {
     private readonly Preferences _prefs;
+    private readonly bool _originalDarkMode;
+    private bool _confirmed;
+    private bool _ready;
 
     /// <summary>用户点「确定」后的编辑结果（副本）；点「取消」时该副本被丢弃。</summary>
     public Preferences EditedPrefs => _prefs;
@@ -16,8 +19,25 @@ public partial class PrefsWindow : Window
         // 绑定到副本而不是共享对象：否则勾选框/滑块会实时改掉运行中的设置，
         // 即使点「取消」也已经生效。
         _prefs = prefs.Clone();
+        _originalDarkMode = prefs.DarkMode;
         DataContext = _prefs;
         UpdateJpegToolCheckboxState();
+        _ready = true;
+
+        Loaded += (_, _) => ThemeManager.ApplyTitleBar(this, ThemeManager.IsDark);
+        // 暗色模式是实时预览的；未点「确定」（点取消或直接关窗）时恢复原样
+        Closed += (_, _) =>
+        {
+            if (!_confirmed)
+                ThemeManager.Apply(_originalDarkMode);
+        };
+    }
+
+    private void ChkDarkMode_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_ready)
+            return;
+        ThemeManager.Apply(ChkDarkMode.IsChecked == true);
     }
 
     private void Ok_Click(object sender, RoutedEventArgs e)
@@ -53,6 +73,7 @@ public partial class PrefsWindow : Window
                 MessageBoxImage.Information);
         }
 
+        _confirmed = true;
         DialogResult = true;
     }
 

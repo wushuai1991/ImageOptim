@@ -28,6 +28,8 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _prefs = Preferences.Load();
+        ThemeManager.Apply(_prefs.DarkMode);
+        Loaded += (_, _) => ThemeManager.ApplyTitleBar(this, ThemeManager.IsDark);
         _cache = new ResultsCache();
         _queue = new JobQueue(_prefs, _cache);
         _files = new FilesController(_queue, _prefs);
@@ -220,6 +222,7 @@ public partial class MainWindow : Window
         {
             _prefs.CopyFrom(prefsWindow.EditedPrefs);
             _prefs.Save();
+            ThemeManager.Apply(_prefs.DarkMode);
             Topmost = _prefs.WindowTopmost;
             UpdateStatusBar();
         }

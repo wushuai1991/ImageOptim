@@ -90,6 +90,8 @@ public sealed class Preferences
 
     // 窗口选项
     public bool WindowTopmost { get; set; } = false;
+    /// <summary>暗色模式（深色界面，默认关闭即浅色）。</summary>
+    public bool DarkMode { get; set; } = false;
 
     // 交互提醒
     public int AddFilesThreshold { get; set; } = 2000;
@@ -188,6 +190,7 @@ public sealed class Preferences
         RunLowPriority = other.RunLowPriority;
         BounceDock = other.BounceDock;
         WindowTopmost = other.WindowTopmost;
+        DarkMode = other.DarkMode;
         AddFilesThreshold = other.AddFilesThreshold;
         JpegTranStripAllSetByGuetzli = other.JpegTranStripAllSetByGuetzli;
     }
