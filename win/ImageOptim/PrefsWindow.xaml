@@ -2,10 +2,24 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="偏好设置" Height="620" Width="560"
+        Icon="app.ico"
         Background="#F5F5F7"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         FontFamily="Segoe UI">
+    <Window.Resources>
+        <!-- 工具简介较长，统一限制宽度并自动换行 -->
+        <Style TargetType="ToolTip">
+            <Setter Property="MaxWidth" Value="360" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" LineHeight="18" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -19,11 +33,16 @@
                     <StackPanel Margin="16">
                         <GroupBox Header="PNG 优化工具" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
-                                <CheckBox x:Name="ChkOptiPng" Content="OxiPNG" Margin="0,4" IsChecked="{Binding OptiPngEnabled}" />
-                                <CheckBox x:Name="ChkPngCrush" Content="Pngcrush" Margin="0,4" IsChecked="{Binding PngCrush2Enabled}" />
-                                <CheckBox x:Name="ChkPngOut" Content="PNGOUT" Margin="0,4" IsChecked="{Binding PngOutEnabled}" />
-                                <CheckBox x:Name="ChkAdvPng" Content="AdvPNG" Margin="0,4" IsChecked="{Binding AdvPngEnabled}" />
-                                <CheckBox x:Name="ChkZopfli" Content="Zopfli" Margin="0,4" IsChecked="{Binding ZopfliEnabled}" />
+                                <CheckBox x:Name="ChkOptiPng" Content="OxiPNG" Margin="0,4" IsChecked="{Binding OptiPngEnabled}"
+                                          ToolTip="无损 PNG 优化。优点：多线程速度快，压缩率与兼容性均衡，适合作为默认主力；缺点：极限压缩不如 Zopfli/PNGOUT。" />
+                                <CheckBox x:Name="ChkPngCrush" Content="Pngcrush" Margin="0,4" IsChecked="{Binding PngCrush2Enabled}"
+                                          ToolTip="无损 PNG 优化。优点：老牌稳定，会清理冗余块，对部分图片有效；缺点：速度偏慢，压缩率通常不如 OxiPNG/Zopfli，默认关闭。" />
+                                <CheckBox x:Name="ChkPngOut" Content="PNGOUT" Margin="0,4" IsChecked="{Binding PngOutEnabled}"
+                                          ToolTip="无损 PNG 优化。优点：压缩率很高，尤其擅长小图/图标；缺点：单线程较慢，遇到异常 PNG 偶尔会失败。" />
+                                <CheckBox x:Name="ChkAdvPng" Content="AdvPNG" Margin="0,4" IsChecked="{Binding AdvPngEnabled}"
+                                          ToolTip="无损 PNG 重压缩。优点：速度快，适合在其它工具之后做二次压缩；缺点：压缩率提升有限，仅在开启「剥离 PNG 元数据」时参与。" />
+                                <CheckBox x:Name="ChkZopfli" Content="Zopfli" Margin="0,4" IsChecked="{Binding ZopfliEnabled}"
+                                          ToolTip="无损 PNG 优化（Zopfli 算法）。优点：压缩率属于最高一档；缺点：速度很慢，大图耗时明显增加。" />
                             </StackPanel>
                         </GroupBox>
 
@@ -46,17 +65,27 @@
                                            TextWrapping="Wrap"
                                            Text="混合最优：下方开关生效，所有勾选的工具都会尝试，采纳体积最小的结果。指定单一工具：下方开关失效并置灰，只运行选定的工具（勾选状态会保留，切回混合最优后继续生效）。" />
 
-                                <CheckBox x:Name="ChkJpegli" Content="jpegli（首选，libjxl 现代 JPEG 编码器）" Margin="0,4" IsChecked="{Binding JpegliEnabled}" />
-                                <CheckBox x:Name="ChkJpegTran" Content="MozJPEG (jpegtran)（次选）" Margin="0,4" IsChecked="{Binding JpegTranEnabled}" />
-                                <CheckBox x:Name="ChkJpegOptim" Content="JpegOptim" Margin="0,4" IsChecked="{Binding JpegOptimEnabled}" />
-                                <CheckBox x:Name="ChkGuetzli" Content="Guetzli（极慢）" Margin="0,4" IsChecked="{Binding GuetzliEnabled}" />
+                                <CheckBox x:Name="ChkJpegli" Content="jpegli（首选，libjxl 现代 JPEG 编码器）" Margin="0,4" IsChecked="{Binding JpegliEnabled}"
+                                          ToolTipService.ShowOnDisabled="True"
+                                          ToolTip="现代 JPEG 重编码器（Windows 专有）。优点：同等观感下压缩率最好，速度较快；缺点：会重编码像素（视觉近无损但非严格无损），不能剥离元数据（依赖 jpegtran 兜底）。" />
+                                <CheckBox x:Name="ChkJpegTran" Content="MozJPEG (jpegtran)（次选）" Margin="0,4" IsChecked="{Binding JpegTranEnabled}"
+                                          ToolTipService.ShowOnDisabled="True"
+                                          ToolTip="无损 JPEG 优化。优点：完全不改画质，速度快，默认剥离元数据；缺点：压缩幅度有限（通常几个百分点）。会同时尝试 baseline 与 progressive，取更小者。" />
+                                <CheckBox x:Name="ChkJpegOptim" Content="JpegOptim" Margin="0,4" IsChecked="{Binding JpegOptimEnabled}"
+                                          ToolTipService.ShowOnDisabled="True"
+                                          ToolTip="JPEG 优化。优点：速度快，无损模式下做基础优化并可剥离元数据，开启有损时可按 JPEG 质量重压缩；缺点：无损压缩率一般，有损效果取决于质量滑块。" />
+                                <CheckBox x:Name="ChkGuetzli" Content="Guetzli（极慢）" Margin="0,4" IsChecked="{Binding GuetzliEnabled}"
+                                          ToolTipService.ShowOnDisabled="True"
+                                          ToolTip="有损 JPEG 重编码。优点：高观感质量下压缩率很突出，并会剥离元数据；缺点：极慢且耗内存，单张可耗时数分钟，只适合少量重点图片。默认关闭。" />
                             </StackPanel>
                         </GroupBox>
 
                         <GroupBox Header="GIF 与 SVG 优化工具" Padding="10" Margin="0,0,0,10">
                             <StackPanel>
-                                <CheckBox x:Name="ChkGifsicle" Content="Gifsicle" Margin="0,4" IsChecked="{Binding GifsicleEnabled}" />
-                                <CheckBox x:Name="ChkSvgcleaner" Content="Svgcleaner" Margin="0,4" IsChecked="{Binding SvgcleanerEnabled}" />
+                                <CheckBox x:Name="ChkGifsicle" Content="Gifsicle" Margin="0,4" IsChecked="{Binding GifsicleEnabled}"
+                                          ToolTip="GIF 优化。优点：无损优化 GIF 与动画帧，开启有损时可按 GIF 质量减少颜色数；缺点：对已经优化过的 GIF 提升有限。" />
+                                <CheckBox x:Name="ChkSvgcleaner" Content="Svgcleaner" Margin="0,4" IsChecked="{Binding SvgcleanerEnabled}"
+                                          ToolTip="SVG 清理。优点：速度快，去除冗余与缩短路径；缺点：精度裁剪在复杂 SVG 上可能轻微改变渲染细节，建议保留备份。" />
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>

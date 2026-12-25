@@ -28,8 +28,8 @@ public sealed class Preferences
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ImageOptim");
     private static readonly string PrefsPath = System.IO.Path.Combine(PrefsDir, "prefs.json");
 
-    // 有损压缩总开关
-    public bool LossyEnabled { get; set; }
+    // 有损压缩总开关（默认开启）
+    public bool LossyEnabled { get; set; } = true;
     public int JpegOptimMaxQuality { get; set; } = 80;
     public int PngMinQuality { get; set; } = 80;
     public int GifQuality { get; set; } = 80;
@@ -38,9 +38,9 @@ public sealed class Preferences
     public bool AdvPngEnabled { get; set; } = true;
     public int AdvPngLevel { get; set; } = 4;
 
-    /// <summary>JPEG 工具选择模式：Best=混合最优（默认），或指定单一工具。</summary>
+    /// <summary>JPEG 工具选择模式：Windows 默认仅使用 jpegli。</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public JpegToolMode JpegToolMode { get; set; } = JpegToolMode.Best;
+    public JpegToolMode JpegToolMode { get; set; } = JpegToolMode.Jpegli;
 
     public bool JpegliEnabled { get; set; } = true;
     public bool JpegOptimEnabled { get; set; } = true;
@@ -70,12 +70,13 @@ public sealed class Preferences
     /// </summary>
     public bool RemoveOriginalToRecycleBin { get; set; } = true;
 
-    // 格式转换（PNG/BMP → JPEG）：输出另存同名 .jpg，质量复用 JpegOptimMaxQuality
-    public bool ConvertToJpegEnabled { get; set; }
-    /// <summary>转换后是否删除原文件（默认保留）。</summary>
-    public bool ConvertToJpegRemoveOriginal { get; set; }
-    /// <summary>转换结果是否写入原目录下的 jpg-tran 子目录（默认写原目录）。</summary>
-    public bool ConvertToJpegOutputDir { get; set; }
+    // 格式转换（PNG/BMP/WebP → JPEG）：输出另存同名 .jpg，质量复用 JpegOptimMaxQuality
+    // 默认开启转换、移除原文件，并输出到原目录下的 jpg-tran 子目录
+    public bool ConvertToJpegEnabled { get; set; } = true;
+    /// <summary>转换后是否删除原文件（默认删除）。</summary>
+    public bool ConvertToJpegRemoveOriginal { get; set; } = true;
+    /// <summary>转换结果是否写入原目录下的 jpg-tran 子目录（默认写入）。</summary>
+    public bool ConvertToJpegOutputDir { get; set; } = true;
 
     // 并发与进程选项
     // RunConcurrentFiles 同时是"并发文件数"和"全局外部进程预算"：

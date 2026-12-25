@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:ImageOptim"
         Title="ImageOptim" Height="480" Width="760"
+        Icon="app.ico"
         AllowDrop="True"
         DragOver="Window_DragOver"
         Drop="Window_Drop"
@@ -13,16 +14,63 @@
         <local:StatusToSymbolConverter x:Key="StatusSymbol" />
         <local:StatusToBrushConverter x:Key="StatusBrush" />
 
-        <!-- 图标按钮：内容只放一个 Segoe MDL2 Assets 字形，文字一律走 ToolTip（悬停显示） -->
+        <!-- 底栏矢量图标（24x24 线框）：不依赖图标字体，避免字形随系统版本变化或缺失 -->
+        <StreamGeometry x:Key="IconAddFile">M14,3 H7 A2,2 0 0 0 5,5 V19 A2,2 0 0 0 7,21 H17 A2,2 0 0 0 19,19 V8 Z M14,3 V8 H19 M12,12.5 V16.5 M10,14.5 H14</StreamGeometry>
+        <StreamGeometry x:Key="IconAddFolder">M3,8 A2,2 0 0 1 5,6 H9.5 L11.5,8.5 H19 A2,2 0 0 1 21,10.5 V18 A2,2 0 0 1 19,20 H5 A2,2 0 0 1 3,18 Z M12,11.5 V16.5 M9.5,14 H14.5</StreamGeometry>
+        <StreamGeometry x:Key="IconStop">M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 Z M10,9 H14 A1,1 0 0 1 15,10 V14 A1,1 0 0 1 14,15 H10 A1,1 0 0 1 9,14 V10 A1,1 0 0 1 10,9 Z</StreamGeometry>
+        <StreamGeometry x:Key="IconRefresh">M21,12 A9,9 0 1 1 12,3 C14.52,3 16.93,4 18.74,5.74 L21,8 M21,3 V8 H16</StreamGeometry>
+        <StreamGeometry x:Key="IconClear">M3,6 H21 M19,6 V20 A2,2 0 0 1 17,22 H7 A2,2 0 0 1 5,20 V6 M8,6 V4 A2,2 0 0 1 10,2 H14 A2,2 0 0 1 16,4 V6 M10,11 V17 M14,11 V17</StreamGeometry>
+        <StreamGeometry x:Key="IconRevert">M9,14 L4,9 L9,4 M4,9 H14.5 A5.5,5.5 0 0 1 20,14.5 A5.5,5.5 0 0 1 14.5,20 H11</StreamGeometry>
+        <StreamGeometry x:Key="IconSettings">M12.22,2 H11.78 A2,2 0 0 0 9.78,4 V4.18 A2,2 0 0 1 8.78,5.91 L8.35,6.16 A2,2 0 0 1 6.35,6.16 L6.2,6.08 A2,2 0 0 0 3.47,6.81 L3.25,7.19 A2,2 0 0 0 3.98,9.92 L4.13,10.02 A2,2 0 0 1 5.13,11.74 V12.25 A2,2 0 0 1 4.13,13.99 L3.98,14.08 A2,2 0 0 0 3.25,16.81 L3.47,17.19 A2,2 0 0 0 6.2,17.92 L6.35,17.84 A2,2 0 0 1 8.35,17.84 L8.78,18.09 A2,2 0 0 1 9.78,19.82 V20 A2,2 0 0 0 11.78,22 H12.22 A2,2 0 0 0 14.22,20 V19.82 A2,2 0 0 1 15.22,18.09 L15.65,17.84 A2,2 0 0 1 17.65,17.84 L17.8,17.92 A2,2 0 0 0 20.53,17.19 L20.75,16.8 A2,2 0 0 0 20.02,14.07 L19.87,13.99 A2,2 0 0 1 18.87,12.25 V11.75 A2,2 0 0 1 19.87,10.01 L20.02,9.92 A2,2 0 0 0 20.75,7.19 L20.53,6.81 A2,2 0 0 0 17.8,6.08 L17.65,6.16 A2,2 0 0 1 15.65,6.16 L15.22,5.91 A2,2 0 0 1 14.22,4.18 V4 A2,2 0 0 0 12.22,2 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12 Z</StreamGeometry>
+
+        <Style x:Key="IconGlyph" TargetType="Path">
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="StrokeThickness" Value="1.8" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+        </Style>
+
+        <!-- 扁平图标按钮：无边框，悬停/按下给淡底色，内容只放图标，文字走 ToolTip -->
         <Style x:Key="IconButton" TargetType="Button">
-            <Setter Property="Width" Value="34" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,0,2,0" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="#3C3C43" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E4E4E9" />
+                                <Setter Property="Foreground" Value="#1C1C1E" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#D3D3DA" />
+                                <Setter Property="Foreground" Value="#1C1C1E" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#ECECF0" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35" />
+                                <Setter TargetName="Bd" Property="Background" Value="Transparent" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
@@ -122,31 +170,50 @@
                 <TextBlock x:Name="StatusText" Text="" FontSize="12" Foreground="#333333"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
 
-                <!-- 字形含义（Segoe MDL2 Assets）：E8E5 打开文件 / E8B7 文件夹 / E71A 停止 /
-                     E72C 刷新 / E74D 删除 / E7A7 撤销 / E713 设置 -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <!-- 图标按钮没有可见文字，ToolTip 负责鼠标提示，AutomationProperties.Name 负责读屏 -->
-                    <Button Style="{StaticResource IconButton}" Content="&#xE8E5;"
-                            ToolTip="添加文件" AutomationProperties.Name="添加文件"
-                            Click="BrowseFiles_Click" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE8B7;"
-                            ToolTip="添加文件夹（含子目录）" AutomationProperties.Name="添加文件夹"
-                            Click="BrowseFolder_Click" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE71A;"
-                            ToolTip="停止正在进行的优化" AutomationProperties.Name="停止"
-                            Click="Stop_Click" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE72C;"
-                            ToolTip="重新优化（按住 Alt 只重跑已优化的文件）" AutomationProperties.Name="重新优化"
-                            Click="StartAgain_Click" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE74D;"
-                            ToolTip="清除已完成的条目" AutomationProperties.Name="清除已完成"
-                            Click="ClearComplete_Click" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE7A7;"
-                            ToolTip="回退到优化前的原图（依赖备份，直接覆盖当前文件）" AutomationProperties.Name="回退"
-                            Click="Revert_Click" />
-                    <Button Style="{StaticResource IconButton}" Content="&#xE713;"
-                            ToolTip="偏好设置" AutomationProperties.Name="偏好设置"
-                            Click="ShowPrefs_Click" />
+                    <Button Style="{StaticResource IconButton}" ToolTip="添加文件" AutomationProperties.Name="添加文件"
+                            Click="BrowseFiles_Click">
+                        <Viewbox Width="20" Height="20">
+                            <Path Style="{StaticResource IconGlyph}" Data="{StaticResource IconAddFile}" />
+                        </Viewbox>
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" ToolTip="添加文件夹（含子目录）" AutomationProperties.Name="添加文件夹"
+                            Click="BrowseFolder_Click">
+                        <Viewbox Width="20" Height="20">
+                            <Path Style="{StaticResource IconGlyph}" Data="{StaticResource IconAddFolder}" />
+                        </Viewbox>
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" ToolTip="停止正在进行的优化" AutomationProperties.Name="停止"
+                            Click="Stop_Click">
+                        <Viewbox Width="20" Height="20">
+                            <Path Style="{StaticResource IconGlyph}" Data="{StaticResource IconStop}" />
+                        </Viewbox>
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" ToolTip="重新优化（按住 Alt 只重跑已优化的文件）" AutomationProperties.Name="重新优化"
+                            Click="StartAgain_Click">
+                        <Viewbox Width="20" Height="20">
+                            <Path Style="{StaticResource IconGlyph}" Data="{StaticResource IconRefresh}" />
+                        </Viewbox>
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" ToolTip="清除已完成的条目" AutomationProperties.Name="清除已完成"
+                            Click="ClearComplete_Click">
+                        <Viewbox Width="20" Height="20">
+                            <Path Style="{StaticResource IconGlyph}" Data="{StaticResource IconClear}" />
+                        </Viewbox>
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" ToolTip="回退到优化前的原图（依赖备份，直接覆盖当前文件）" AutomationProperties.Name="回退"
+                            Click="Revert_Click">
+                        <Viewbox Width="20" Height="20">
+                            <Path Style="{StaticResource IconGlyph}" Data="{StaticResource IconRevert}" />
+                        </Viewbox>
+                    </Button>
+                    <Button Style="{StaticResource IconButton}" Margin="0" ToolTip="偏好设置" AutomationProperties.Name="偏好设置"
+                            Click="ShowPrefs_Click">
+                        <Viewbox Width="20" Height="20">
+                            <Path Style="{StaticResource IconGlyph}" Data="{StaticResource IconSettings}" />
+                        </Viewbox>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

@@ -2,13 +2,14 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <AssemblyName>ImageOptim</AssemblyName>
     <RootNamespace>ImageOptim</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- 版本号单一来源：imageoptim/release.xcconfig 的 CURRENT_PROJECT_VERSION（macOS 版也用它）。
          以前这里硬编码 1.0.0，与 macOS 版长期脱节，无法判断 Windows 端对应哪个功能基线。 -->
     <MacVersionConfig>$(MSBuildProjectDirectory)\..\..\imageoptim\release.xcconfig</MacVersionConfig>
@@ -24,6 +25,7 @@
   <!-- 双端工具链契约（以 Windows 为基准），运行时从程序集资源读取 -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\shared\toolchain.json" LogicalName="toolchain.json" />
+    <Resource Include="app.ico" />
   </ItemGroup>
 
   <!-- 单测需要触达 ReplaceFile 这类纯逻辑内部方法，不为了测试把它们改成 public -->

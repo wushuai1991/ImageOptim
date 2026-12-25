@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>LossyEnabled</key>
-	<false/>
+	<true/>
 	<key>JpegOptimMaxQuality</key>
 	<integer>80</integer>
 	<key>PngMinQuality</key>
@@ -14,6 +14,8 @@
 	<real>4</real>
 	<key>JpegOptimEnabled</key>
 	<true/>
+	<key>JpegToolMode</key>
+	<string>JpegOptim</string>
 	<key>JpegTranStripAll</key>
 	<true/>
 	<key>JpegTranEnabled</key>
@@ -35,11 +37,11 @@
 	<key>GifQuality</key>
 	<integer>80</integer>
 	<key>ConvertToJpegEnabled</key>
-	<false/>
+	<true/>
 	<key>ConvertToJpegRemoveOriginal</key>
-	<false/>
+	<true/>
 	<key>ConvertToJpegOutputDir</key>
-	<false/>
+	<true/>
 	<key>PreservePermissions</key>
 	<true/>
 	<key>PreserveDates</key>

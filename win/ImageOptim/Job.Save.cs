@@ -300,6 +300,7 @@ public sealed partial class Job
     /// </summary>
     private bool SaveConvertedFile(ImageFile converted)
     {
+        string? reservedTarget = null;
         try
         {
             var dir = System.IO.Path.GetDirectoryName(FilePath)!;
@@ -309,13 +310,17 @@ public sealed partial class Job
                 Directory.CreateDirectory(dir);
             }
 
-            var target = AvailableJpegPath(dir);
-            if (target == null)
+            // 先在目标目录原子占位（CreateNew），避免多个并发转换任务
+            // 同时选中同一个 “name.jpg” 后互相覆盖。
+            reservedTarget = ReserveUniqueJpegPath(dir, System.IO.Path.GetFileNameWithoutExtension(FilePath));
+            if (reservedTarget == null)
             {
                 Log.Warn($"找不到可用的 .jpg 文件名 {FilePath} in {dir}");
                 return false;
             }
-            ReplaceFile(converted.Path, target);
+            ReplaceFile(converted.Path, reservedTarget);
+            var targetPath = reservedTarget;
+            reservedTarget = null; // 已落盘成功，不再由失败清理逻辑删除
 
             if (_prefs.ConvertToJpegRemoveOriginal)
             {
@@ -325,13 +330,15 @@ public sealed partial class Job
 
             lock (_lock)
             {
-                _savedOutput = new ImageFile(target, converted.ByteSize, FileType.Jpeg);
+                _savedOutput = new ImageFile(targetPath, converted.ByteSize, FileType.Jpeg);
                 _wipInput = null;
             }
             return true;
         }
         catch (Exception ex)
         {
+            if (reservedTarget != null)
+                TryDelete(reservedTarget);
             Log.Warn($"转换文件保存失败: {FilePath}: {ex.Message}");
             return false;
         }
@@ -343,18 +350,37 @@ public sealed partial class Job
         }
     }
 
-    /// <summary>同目录下与原文件同名的 .jpg；已被占用时追加 " 2"、" 3"…；全部占用返回 null。</summary>
-    private string? AvailableJpegPath(string dir)
+    /// <summary>
+    /// 在目标目录原子占用一个不重名的 .jpg 文件名：优先 “原名.jpg”，
+    /// 已存在（文件或目录）时追加 “ 2”、“ 3”…。用 CreateNew 占位保证多任务并发安全，
+    /// 调用方落盘成功后会把临时产物覆盖到占位文件上；失败时需删除占位文件。
+    /// </summary>
+    internal static string? ReserveUniqueJpegPath(string dir, string baseName)
     {
-        var baseName = System.IO.Path.GetFileNameWithoutExtension(FilePath);
         const int maxAttempts = 100000;
         for (int i = 1; i < maxAttempts; i++)
         {
             var candidate = System.IO.Path.Combine(dir, i == 1 ? baseName + ".jpg" : $"{baseName} {i}.jpg");
-            if (!File.Exists(candidate))
+            if (File.Exists(candidate) || Directory.Exists(candidate))
+                continue;
+            try
+            {
+                using (new FileStream(candidate, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                }
                 return candidate;
+            }
+            catch (IOException)
+            {
+                // 并发下刚被别的任务占用，继续试下一个序号
+            }
+            catch (UnauthorizedAccessException)
+            {
+                if (File.Exists(candidate) || Directory.Exists(candidate))
+                    continue;
+                return null;
+            }
         }
         return null;
     }
-
 }

@@ -315,7 +315,8 @@ static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, N
         IOWarn("Toolchain contract has no tools for type %@", typeKey);
     }
 
-    NSString *jpegMode = [defs stringForKey:@"JpegToolMode"] ?: @"Best";
+    // macOS 端没有 jpegli（Windows 专有），默认只使用 jpegoptim
+    NSString *jpegMode = [defs stringForKey:@"JpegToolMode"] ?: @"JpegOptim";
     BOOL lossy = lossyConverted;
     BOOL entryLossy = lossyConverted;
 

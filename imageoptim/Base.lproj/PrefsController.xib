@@ -178,7 +178,7 @@
                                                 <rect key="frame" x="1" y="1" width="129" height="263"/>
                                                 <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                                                 <subviews>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1085">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1085" toolTip="GIF optimizer. Pros: lossless optimization for GIFs and animations; lossy mode reduces colors by GIF quality. Cons: little gain on already-optimized files.">
                                                         <rect key="frame" x="18" y="72" width="67" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="BDo-gs-jto"/>
@@ -194,7 +194,7 @@
                                                             <binding destination="300" name="value" keyPath="values.GifsicleEnabled" id="1105"/>
                                                         </connections>
                                                     </button>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1086">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1086" toolTip="Lossless PNG optimizer. Pros: very high compression, especially strong on small images and icons. Cons: slow, single-threaded, may fail on unusual PNGs.">
                                                         <rect key="frame" x="18" y="212" width="78" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="gDL-dX-IGx"/>
@@ -207,7 +207,7 @@
                                                             <binding destination="300" name="value" keyPath="values.PngOutEnabled" id="1101"/>
                                                         </connections>
                                                     </button>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1087">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1087" toolTip="Lossless PNG optimizer. Pros: mature and stable, cleans redundant chunks. Cons: slow, usually beaten by OxiPNG/Zopfli; off by default.">
                                                         <rect key="frame" x="18" y="152" width="86" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="XIC-mV-kdi"/>
@@ -220,7 +220,7 @@
                                                             <binding destination="300" name="value" keyPath="values.PngCrush2Enabled" id="F2m-BT-z4x"/>
                                                         </connections>
                                                     </button>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1088">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1088" toolTip="Lossless PNG optimizer. Pros: fast multi-threaded compression with a good ratio/compatibility balance. Cons: not as tight as Zopfli/PNGOUT at maximum settings.">
                                                         <rect key="frame" x="18" y="192" width="75" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="Uql-Zi-hfS"/>
@@ -233,7 +233,7 @@
                                                             <binding destination="300" name="value" keyPath="values.OptiPngEnabled" id="1104"/>
                                                         </connections>
                                                     </button>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1089">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1089" toolTip="Lossless PNG recompression. Pros: fast, useful as a second pass after other tools. Cons: modest gains; only runs when PNG metadata stripping is enabled.">
                                                         <rect key="frame" x="18" y="172" width="73" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="uSC-x3-Qgo"/>
@@ -246,7 +246,7 @@
                                                             <binding destination="300" name="value" keyPath="values.AdvPngEnabled" id="1100"/>
                                                         </connections>
                                                     </button>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1117">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1117" toolTip="Lossless PNG optimizer (Zopfli). Pros: among the smallest outputs. Cons: very slow on large images.">
                                                         <rect key="frame" x="18" y="232" width="57" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="z4Z-gh-18g"/>
@@ -259,7 +259,7 @@
                                                             <binding destination="300" name="value" keyPath="values.ZopfliEnabled" id="1120"/>
                                                         </connections>
                                                     </button>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1090">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1090" toolTip="JPEG optimizer. Pros: fast; lossless Huffman optimization and metadata stripping, plus optional lossy requantization at JPEG quality. Cons: modest lossless gains; lossy mode reduces quality.">
                                                         <rect key="frame" x="18" y="132" width="92" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="88" id="Jlk-8Z-mbp"/>
@@ -273,7 +273,7 @@
                                                             <binding destination="300" name="value" keyPath="values.JpegOptimEnabled" id="1099"/>
                                                         </connections>
                                                     </button>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1091">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="1091" toolTip="Lossless JPEG optimizer (MozJPEG jpegtran). Pros: pixel-perfect, fast, strips metadata by default; tries baseline and progressive. Cons: only a few percent smaller.">
                                                         <rect key="frame" x="18" y="112" width="77" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="44C-39-tHc"/>
@@ -286,7 +286,7 @@
                                                             <binding destination="300" name="value" keyPath="values.JpegTranEnabled" id="1103"/>
                                                         </connections>
                                                     </button>
-                                                    <button toolTip="Requires Node.js installed system-wide" horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="78U-a4-xCR">
+                                                    <button toolTip="SVG optimizer (requires Node.js installed system-wide). Pros: powerful and widely used minifier. Cons: needs Node.js; aggressive rewrites can change edge-case rendering." horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="78U-a4-xCR">
                                                         <rect key="frame" x="18" y="52" width="59" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="KfP-2h-NkZ"/>
@@ -312,7 +312,7 @@
                                                             <binding destination="300" name="value" keyPath="values.SvgoEnabled" id="S8A-r5-4NB"/>
                                                         </connections>
                                                     </button>
-                                                    <button toolTip="Guetzli always strips JPEG metadata" horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="cc1-Qe-2aX" userLabel="Guetzli">
+                                                    <button toolTip="Lossy JPEG encoder. Pros: exceptional compression at high visual quality; always strips JPEG metadata. Cons: extremely slow and memory-hungry." horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="cc1-Qe-2aX" userLabel="Guetzli">
                                                         <rect key="frame" x="18" y="92" width="65" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="B4D-H4-N9T"/>
@@ -325,7 +325,7 @@
                                                             <binding destination="300" name="value" keyPath="values.GuetzliEnabled" id="ifC-Y3-JHb"/>
                                                         </connections>
                                                     </button>
-                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="e0a-M4-dJq">
+                                                    <button horizontalCompressionResistancePriority="1000" verticalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="e0a-M4-dJq" toolTip="SVG cleaner. Pros: fast, removes redundancies and shortens paths. Cons: precision trimming may slightly alter complex SVG rendering.">
                                                         <rect key="frame" x="18" y="32" width="88" height="18"/>
                                                         <constraints>
                                                             <constraint firstAttribute="height" constant="14" id="TOz-TY-K8I"/>

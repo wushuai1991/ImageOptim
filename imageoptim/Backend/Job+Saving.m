@@ -12,6 +12,10 @@
 #import "ResultsDb.h"
 #import "log.h"
 #import <sys/xattr.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
 
 @implementation Job (Saving)
 
@@ -291,15 +295,33 @@
         return NO;
     }
 
-    // 临时文件通常与目标不同卷，move 失败时退化为复制 + 删除
-    if (![fm moveItemAtURL:convertedFile.path toURL:targetURL error:&error]) {
-        IOWarn(@"Can't move %@ to %@: %@", convertedFile.path.path, targetURL.path, error);
+    // 目标名已用 O_EXCL 占位，这里用 rename 原子覆盖占位文件（同卷一步完成）
+    BOOL written = NO;
+    if (rename([convertedFile.path.path fileSystemRepresentation], [targetURL.path fileSystemRepresentation]) == 0) {
+        written = YES;
+    } else {
+        // 临时文件通常与目标不同卷，rename 失败时退化为：复制到目标目录的临时中转文件，
+        // 再 rename 原子替换占位文件（不能直接 copy 覆盖，否则会绕过 O_EXCL 占位重新引入并发覆盖）
+        IOWarn(@"Can't move %@ to %@: %s", convertedFile.path.path, targetURL.path, strerror(errno));
+        NSString *stagingName = [NSString stringWithFormat:@".imageoptim-%@.tmp", [[NSUUID UUID] UUIDString]];
+        NSURL *stagingURL = [directory URLByAppendingPathComponent:stagingName];
         error = nil;
-        if (![fm copyItemAtURL:convertedFile.path toURL:targetURL error:&error]) {
+        if ([fm copyItemAtURL:convertedFile.path toURL:stagingURL error:&error]) {
+            if (rename([stagingURL.path fileSystemRepresentation], [targetURL.path fileSystemRepresentation]) == 0) {
+                written = YES;
+                [fm removeItemAtURL:convertedFile.path error:nil];
+            } else {
+                IOWarn(@"Can't replace %@: %s", targetURL.path, strerror(errno));
+                [fm removeItemAtURL:stagingURL error:nil];
+            }
+        } else {
             IOWarn(@"Can't write %@: %@", targetURL.path, error);
-            return NO;
         }
-        [fm removeItemAtURL:convertedFile.path error:nil];
+    }
+    if (!written) {
+        // 删除自己占位的空文件，避免留下 0 字节的 .jpg
+        [fm removeItemAtURL:targetURL error:nil];
+        return NO;
     }
 
     if (convertRemoveOriginal) {
@@ -321,11 +343,11 @@
 }
 
 /// 与原文件同名的 .jpg；已被占用时追加 " 2"、" 3"…
+/// 用 open(O_CREAT|O_EXCL) 原子占位，避免多个并发转换任务选中同一个名字后互相覆盖。
 /// 全部候选都被占用时返回 nil（调用方报错），不再退回随机文件名——
 /// 随机名会把"重名"变成"静默生成一个不可预测的文件名"，且下一次转换仍会撞名。
 - (NSURL *)availableJpegURLInDirectory:(NSURL *)directory {
     NSString *baseName = [[filePath lastPathComponent] stringByDeletingPathExtension];
-    NSFileManager *fm = [NSFileManager defaultManager];
 
     static const NSInteger maxAttempts = 100000;
     for (NSInteger i = 1; i < maxAttempts; i++) {
@@ -333,9 +355,16 @@
             ? [baseName stringByAppendingPathExtension:@"jpg"]
             : [[NSString stringWithFormat:@"%@ %ld", baseName, (long)i] stringByAppendingPathExtension:@"jpg"];
         NSURL *candidate = [directory URLByAppendingPathComponent:name];
-        if (![fm fileExistsAtPath:candidate.path]) {
+        int fd = open([candidate.path fileSystemRepresentation], O_CREAT | O_EXCL | O_WRONLY, 0644);
+        if (fd >= 0) {
+            close(fd);
             return candidate;
         }
+        if (errno == EEXIST) {
+            continue;
+        }
+        IOWarn(@"Can't reserve %@: %s", candidate.path, strerror(errno));
+        return nil;
     }
 
     IOWarn(@"Gave up finding a free .jpg name for %@ in %@ after %ld attempts", baseName, directory.path, (long)maxAttempts);

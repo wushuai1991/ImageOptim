@@ -82,4 +82,34 @@ public sealed class ReplaceFileTests : IDisposable
         Assert.False(File.Exists(first));
         Assert.False(File.Exists(second));
     }
+
+    [Fact]
+    public void ReserveUniqueJpegPath_SkipsExistingFilesAndDirectories()
+    {
+        var first = Job.ReserveUniqueJpegPath(_dir, "photo");
+        Assert.Equal(Path.Combine(_dir, "photo.jpg"), first);
+        Assert.True(File.Exists(first), "占位文件应被创建，防止并发重名");
+
+        var second = Job.ReserveUniqueJpegPath(_dir, "photo");
+        Assert.Equal(Path.Combine(_dir, "photo 2.jpg"), second);
+
+        Directory.CreateDirectory(Path.Combine(_dir, "photo 3.jpg"));
+        var third = Job.ReserveUniqueJpegPath(_dir, "photo");
+        Assert.Equal(Path.Combine(_dir, "photo 4.jpg"), third);
+    }
+
+    [Fact]
+    public void ReserveUniqueJpegPath_ConcurrentCalls_GetDistinctPaths()
+    {
+        var paths = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, 16, _ =>
+        {
+            var path = Job.ReserveUniqueJpegPath(_dir, "same");
+            Assert.NotNull(path);
+            paths.Add(path!);
+        });
+
+        Assert.Equal(16, paths.Distinct().Count());
+        Assert.All(paths, p => Assert.True(File.Exists(p)));
+    }
 }

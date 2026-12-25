@@ -82,6 +82,7 @@
                                       @"PngMinQuality" : @(70),
                                       @"JpegOptimMaxQuality" : @(80),
                                       @"LossyEnabled" : @(YES),
+                                      @"JpegToolMode" : @"JpegOptim",
                                   }];
 
                                   self.jobQueue = [[JobQueue alloc] initWithCPUs:0 dirs:1 files:1 defaults:defaults];

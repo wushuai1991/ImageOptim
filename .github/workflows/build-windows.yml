@@ -24,10 +24,10 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: 安装 .NET 8 SDK
+      - name: 安装 .NET 10 SDK
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: 缓存 NuGet 包
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -82,7 +82,7 @@ jobs:
         shell: powershell
         run: |
           $src = "win/ImageOptim/Tools"
-          $dst = "win/ImageOptim/bin/Release/net8.0-windows/win-x64/publish/Tools"
+          $dst = "win/ImageOptim/bin/Release/net10.0-windows/win-x64/publish/Tools"
           if (-not (Test-Path $src)) {
             Write-Error "Source Tools directory not found: $src"
             exit 1
@@ -95,7 +95,7 @@ jobs:
       - name: 校验发布产物包含 Tools 目录
         shell: powershell
         run: |
-          $publish = "win/ImageOptim/bin/Release/net8.0-windows/win-x64/publish"
+          $publish = "win/ImageOptim/bin/Release/net10.0-windows/win-x64/publish"
           $toolsDir = Join-Path $publish "Tools"
           if (-not (Test-Path $toolsDir)) {
             Write-Error "Published output is missing the Tools directory: $toolsDir. Optimizer tools were not packaged correctly."
@@ -112,14 +112,14 @@ jobs:
       - name: 列出产物
         shell: powershell
         run: |
-          Get-ChildItem -Recurse win/ImageOptim/bin/Release/net8.0-windows/win-x64/publish |
+          Get-ChildItem -Recurse win/ImageOptim/bin/Release/net10.0-windows/win-x64/publish |
             Select-Object FullName, @{N='Size(KB)';E={[math]::Round($_.Length/1KB,1)}}
 
       - name: 上传免安装 EXE 产物
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ImageOptim-win-x64-portable
-          path: win/ImageOptim/bin/Release/net8.0-windows/win-x64/publish/
+          path: win/ImageOptim/bin/Release/net10.0-windows/win-x64/publish/
           retention-days: 3
 
       # ---- 以下三步只在打 tag 时执行 ----
@@ -129,7 +129,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         shell: powershell
         run: |
-          $publish = "win/ImageOptim/bin/Release/net8.0-windows/win-x64/publish"
+          $publish = "win/ImageOptim/bin/Release/net10.0-windows/win-x64/publish"
           # Tools/ 必须与 EXE 同级：Worker.ToolDirectory() 读的是 AppContext.BaseDirectory\Tools，
           # 只发单个 EXE 的话用户下载后任何工具都调不起来，等于发了个空壳。
           Compress-Archive -Path (Join-Path $publish '*') -DestinationPath "ImageOptim-win-x64.zip" -Force

@@ -80,6 +80,18 @@ public sealed class PreferencesAndImageFileTests : IDisposable
     }
 
     [Fact]
+    public void Defaults_EnableLossyAndJpegConvertToSubdirAndRemoveOriginal()
+    {
+        var prefs = new Preferences();
+
+        Assert.True(prefs.LossyEnabled);
+        Assert.Equal(JpegToolMode.Jpegli, prefs.JpegToolMode);
+        Assert.True(prefs.ConvertToJpegEnabled);
+        Assert.True(prefs.ConvertToJpegRemoveOriginal);
+        Assert.True(prefs.ConvertToJpegOutputDir);
+    }
+
+    [Fact]
     public void StatusContribution_ApplyAddsSubtracts_AndMarksMaxDirty()
     {
         var totals = new StatusTotals();

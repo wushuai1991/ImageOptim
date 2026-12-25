@@ -20,7 +20,7 @@ void IOSharedPrefsCopy(NSUserDefaults *__nonnull defs) {
     // Whole dictionaryRepresentation is massive, so just copy interesting bits
     const NSArray *keys = @[
         @"AdvPngEnabled", @"AdvPngLevel", @"GifsicleEnabled",
-        @"JpegOptimEnabled", @"JpegTranEnabled", @"JpegTranStripAll",
+        @"JpegOptimEnabled", @"JpegTranEnabled", @"JpegTranStripAll", @"JpegToolMode",
         @"OptiPngEnabled",
         @"PngCrush2Enabled", @"PngOutEnabled",
         @"PngOutRemoveChunks", @"ZopfliEnabled",
