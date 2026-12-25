@@ -26,13 +26,25 @@
     NSUInteger buffer_size = 16;
     NSMutableArray *buffer = [NSMutableArray arrayWithCapacity:buffer_capacity];
 
+    // 跳过本程序自己的输出目录：再次扫描同一文件夹时不能把上次的输出当成新输入重复压缩
+    // （"不剔除原文件"模式的 ImageOptim 输出目录、格式转换的 jpg-tran 子目录，见 Job+Saving.m）。
+    NSSet *skippedDirs = [NSSet setWithObjects:@"imageoptim", @"jpg-tran", nil];
+
     @try {
-        for (NSURL *newPath in [[NSFileManager defaultManager] enumeratorAtURL:path
-                                                    includingPropertiesForKeys:@[]
-                                                                       options:0
-                                                                  errorHandler:nil]) {
+        NSDirectoryEnumerator *enumerator = [[NSFileManager defaultManager] enumeratorAtURL:path
+                                                                  includingPropertiesForKeys:@[NSURLIsDirectoryKey]
+                                                                                     options:0
+                                                                                errorHandler:nil];
+        for (NSURL *newPath in enumerator) {
             if (self.isCancelled) {
                 break;
+            }
+            if ([skippedDirs containsObject:[newPath.lastPathComponent lowercaseString]]) {
+                NSNumber *isDirectory = nil;
+                if ([newPath getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:nil] && isDirectory.boolValue) {
+                    [enumerator skipDescendants];
+                }
+                continue;
             }
             if ([extensions containsObject:[newPath pathExtension]]) {
                 [buffer addObject:newPath];

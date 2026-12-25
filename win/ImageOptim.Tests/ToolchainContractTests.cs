@@ -33,9 +33,13 @@ public sealed class ToolchainContractTests
     {
         foreach (var (type, tools) in Toolchain.Contract.Types)
         {
-            var ids = tools.Select(t => t.Id).ToList();
-            Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
-            Assert.All(ids, id => Assert.False(string.IsNullOrWhiteSpace(id), $"类型 {type} 里有空工具 id"));
+            // 同一个 id 允许在不同 JPEG 模式分支各出现一次（如 Best 与单选模式），
+            // 因此唯一性按「id + 模式」判定：同一模式下不得重复。
+            var keys = tools
+                .Select(t => t.Id + "|" + string.Join(",", t.When.Select(c => c.Mode).Where(m => !string.IsNullOrEmpty(m))))
+                .ToList();
+            Assert.Equal(keys.Count, keys.Distinct(StringComparer.Ordinal).Count());
+            Assert.All(tools.Select(t => t.Id), id => Assert.False(string.IsNullOrWhiteSpace(id), $"类型 {type} 里有空工具 id"));
         }
     }
 

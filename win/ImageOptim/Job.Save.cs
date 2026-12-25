@@ -175,7 +175,7 @@ public sealed partial class Job
                 return true;
             }
 
-            // 剔除原文件：先用原文件生成回退备份，再按设置决定"进回收站"还是"直接覆盖"
+            // 剔除原文件：先用原文件生成回退备份，再优先尝试移入回收站
 
             // 备份原文件到应用私有目录（不再往用户图片目录里丢 .bak）
             backupPath = BackupStore.Default.NewBackupPath(FilePath);
@@ -205,12 +205,11 @@ public sealed partial class Job
             }
 
             // 两条落盘路径：
-            //   a) 回收站（RemoveOriginalToRecycleBin，默认开）：原文件移入回收站，再把优化结果搬到原路径。
+            //   a) 优先回收站：原文件移入回收站，再把优化结果搬到原路径。
             //      误操作可从回收站还原；代价是新文件重新继承目录 ACL，只读等属性也不保留（时间戳仍按设置恢复）。
-            //   b) 直接覆盖：MoveFileEx 原子替换，保留原文件 ACL 与创建时间，但原内容不可恢复。
-            // 回收站不可用（网络盘/非 NTFS/组策略禁用）时 FileTrash 内部退回永久删除，此时靠私有备份兜底回退。
-            originalRemoved = _prefs.RemoveOriginalToRecycleBin &&
-                              FileTrash.Delete(FilePath, toRecycleBin: true);
+            //   b) 兜底覆盖：回收站不可用（网络盘/非 NTFS/组策略禁用）时不永久删除原文件，
+            //      改为 MoveFileEx 原子替换，保留原文件 ACL 与创建时间，原内容仍可从私有备份恢复。
+            originalRemoved = FileTrash.TryRecycle(FilePath);
 
             if (!originalRemoved)
             {
@@ -324,8 +323,9 @@ public sealed partial class Job
 
             if (_prefs.ConvertToJpegRemoveOriginal)
             {
-                // 与"剔除原文件"共用同一个回收站开关，避免一处可恢复、一处直接删干净
-                FileTrash.Delete(FilePath, _prefs.RemoveOriginalToRecycleBin);
+                // 与"剔除原文件"一样优先移入回收站；回收站不可用时保留原文件，不做永久删除
+                if (!FileTrash.TryRecycle(FilePath))
+                    Log.Warn($"转换后未能将原文件移入回收站，已保留原文件 {FilePath}");
             }
 
             lock (_lock)

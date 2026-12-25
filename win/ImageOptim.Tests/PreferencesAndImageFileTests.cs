@@ -96,7 +96,7 @@ public sealed class PreferencesAndImageFileTests : IDisposable
     {
         var totals = new StatusTotals();
         var a = new StatusContribution(100, 50, counted: true, busy: true);
-        var b = new StatusContribution(100, 80, counted: true, busy: false);
+        var b = new StatusContribution(100, 20, counted: true, busy: false);
 
         StatusContribution.Apply(ref totals, a, adding: true);
         Assert.Equal(100, totals.BytesTotal);

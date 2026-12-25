@@ -195,11 +195,14 @@ public sealed class JobQueue
 
     private static string ExtensionOf(string path) => System.IO.Path.GetExtension(path).TrimStart('.');
 
-    // 仅跳过版本控制与依赖目录（几乎不可能包含用户要优化的图片，且文件量可能极大）。
+    // 跳过版本控制/依赖目录（几乎不可能包含用户要优化的图片，且文件量可能极大），
+    // 以及本程序自己的输出目录：再次扫描同一文件夹时不能把上次的输出当成新输入重复压缩。
     // 不再跳过 build/dist/bin/obj/Tools 等目录，保证「文件夹中所有图片」语义。
     private static readonly HashSet<string> SkipDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".git", ".svn", ".hg", "node_modules"
+        ".git", ".svn", ".hg", "node_modules",
+        "ImageOptim",   // 「不剔除原文件」模式的输出目录（见 Job.Save.cs GetOutputDirectory）
+        "jpg-tran",     // 格式转换输出子目录（见 Job.Save.cs SaveConvertedFile）
     };
 
     private List<string> ScanDirectory(string path)

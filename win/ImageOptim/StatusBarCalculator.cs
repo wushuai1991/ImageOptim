@@ -127,9 +127,6 @@ public sealed class StatusBarCalculator
                 return $"已启用有损压缩（{string.Join("、", parts)}）";
         }
 
-        if (totals.BusyFileCount > 0)
-            return "";
-
         return "";
     }
 }

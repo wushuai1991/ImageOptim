@@ -359,13 +359,8 @@
                 <StackPanel Margin="16">
                     <GroupBox Header="文件保存" Padding="10" Margin="0,0,0,10">
                         <StackPanel>
-                            <CheckBox x:Name="ChkRemoveOriginal" Content="压缩后剔除原文件（用压缩文件替换原文件，保持名称不变）" Margin="0,4"
-                                      IsChecked="{Binding RemoveOriginal}"
-                                      Checked="ChkRemoveOriginal_Toggled"
-                                      Unchecked="ChkRemoveOriginal_Toggled" />
-                            <CheckBox x:Name="ChkRecycleBin" Content="剔除的原文件放入回收站（可从回收站还原）" Margin="20,2,0,4"
-                                      IsChecked="{Binding RemoveOriginalToRecycleBin}"
-                                      IsEnabled="{Binding RemoveOriginal, Mode=OneWay}" />
+                            <CheckBox x:Name="ChkRemoveOriginal" Content="压缩后剔除原文件（原文件优先移入回收站，可从回收站还原）" Margin="0,4"
+                                      IsChecked="{Binding RemoveOriginal}" />
                             <CheckBox x:Name="ChkPreserveDates" Content="保留文件修改时间" Margin="0,4"
                                       IsChecked="{Binding PreserveDates}" />
                             <CheckBox x:Name="ChkPreservePerms" Content="保留文件权限" Margin="0,4"
@@ -377,7 +372,7 @@
                         <StackPanel>
                             <CheckBox x:Name="ChkConvertJpeg" Content="转换后另存为同名 .jpg（质量沿用 JPEG 质量）" Margin="0,4"
                                       IsChecked="{Binding ConvertToJpegEnabled}" />
-                            <CheckBox x:Name="ChkConvertJpegRemoveOriginal" Content="转换后删除原文件（按上方回收站设置处理）" Margin="0,4"
+                            <CheckBox x:Name="ChkConvertJpegRemoveOriginal" Content="转换后删除原文件（原文件优先移入回收站）" Margin="0,4"
                                       IsChecked="{Binding ConvertToJpegRemoveOriginal}"
                                       IsEnabled="{Binding ConvertToJpegEnabled, Mode=OneWay}" />
                             <CheckBox x:Name="ChkConvertJpegSubdir" Content="输出到原目录下的 jpg-tran 子目录" Margin="0,4"

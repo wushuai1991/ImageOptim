@@ -104,15 +104,4 @@ public partial class PrefsWindow : Window
         ChkJpegOptim.IsEnabled = enabled;
         ChkGuetzli.IsEnabled = enabled;
     }
-
-    /// <summary>
-    /// 「剔除原文件」关掉时，回收站子选项置灰。
-    /// Preferences 没有实现 INotifyPropertyChanged，IsEnabled 的单向绑定只会在加载时求值一次，
-    /// 用户当场取消勾选时不会跟着变，所以在这里手动联动。
-    /// </summary>
-    private void ChkRemoveOriginal_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (ChkRecycleBin != null)
-            ChkRecycleBin.IsEnabled = ChkRemoveOriginal.IsChecked == true;
-    }
 }
