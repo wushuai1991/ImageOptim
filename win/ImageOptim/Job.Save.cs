@@ -7,7 +7,7 @@ namespace ImageOptim;
 // 这是全项目最"碰用户数据"的一段，拆分时保持逐行搬移、零逻辑改动。
 public sealed partial class Job
 {
-    private void SaveResultAndUpdateStatus(byte[] settingsHash)
+    private void SaveResultAndUpdateStatus(byte[] settingsHash, string? precomputedFileHash)
     {
         // 保存和缓存写入涉及磁盘 IO，不应持锁执行；分为「锁内判断+置位」与「锁外 IO」两阶段。
         bool needSave;
@@ -48,7 +48,7 @@ public sealed partial class Job
                 SetStatus("ok", 7, $"已用 {_bestToolName} 成功优化");
                 // 转换成功也记入缓存，否则重复运行会不断生成 "xxx 2.jpg"
                 if (wasConversion)
-                    _cache.MarkUnoptimizable(ResultsCache.ComputeHash(settingsHash, FilePath));
+                    _cache.MarkUnoptimizable(precomputedFileHash ?? ResultsCache.ComputeHash(settingsHash, FilePath));
             }
             else
             {
@@ -66,7 +66,7 @@ public sealed partial class Job
             lock (_lock) { shouldCache = !_stopping && !_isFailed; }
             if (shouldCache)
             {
-                var fileHash = ResultsCache.ComputeHash(settingsHash, FilePath);
+                var fileHash = precomputedFileHash ?? ResultsCache.ComputeHash(settingsHash, FilePath);
                 _cache.MarkUnoptimizable(fileHash);
             }
         }

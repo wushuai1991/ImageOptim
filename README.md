@@ -30,6 +30,24 @@ make clean
 make
 ```
 
+### Windows
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) (`win/**/*.csproj` target `net10.0-windows`).
+
+```sh
+dotnet build win/ImageOptim.sln -c Release -p:DownloadTools=false
+dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj -c Release -p:DownloadTools=false
+```
+
+On macOS/Linux the build also needs `-p:EnableWindowsTargeting=true`, but WPF tests can only run on Windows.
+`-p:DownloadTools=false` skips fetching the optimizer binaries (`win/tools/download-tools.ps1`); drop it on Windows when you want them.
+
+### Tests
+
+* Backend (macOS): `xcodebuild test -project imageoptim/ImageOptim.xcodeproj -scheme BackendTests -destination 'platform=macOS' CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=""` (needs Rust, since the test host links the Rust-built tools).
+* Windows: `dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj -c Release -p:DownloadTools=false`
+* Toolchain contract: `python3 scripts/check-toolchain.py .` — validates `shared/toolchain.json` against both platforms.
+
 ## Third-party dependencies
 
 ### Submodules (compiled into the app)
@@ -46,8 +64,19 @@ make
 | `svgcleaner/src` | `RazrFalcon/svgcleaner` | `575eac7` | `v0.4-351` |
 | `zopfli-png/zopfli` | `ImageOptim/zopfli` | `ba79a65` | `zopfli-1.0.0-135` |
 
-Everything else in the tree (`advpng`, `pngcrush`, `jpegtran`, `libpng`, `zlib`, `svgo`, `win/`) is
-vendored source, not a submodule.
+Everything else in the tree is vendored (not a submodule); versions as of the last sync:
+
+| Path | Upstream | Version / provenance |
+| --- | --- | --- |
+| `advpng/` | AdvanceCOMP | 1.15 |
+| `pngcrush/` | pngcrush | 1.8.10 |
+| `zlib/` | zlib (optipng fork) | 1.2.11-optipng |
+| `libpng/` | libpng (optipng fork) | 1.4.5-optipng |
+| `jpegtran/` | build project only | sources come from the `libjpeg/src` submodule |
+| `svgo/` | svgo integration glue | glue 1.0.0, bundled `svgo` 1.3.2 (`svgo/node_modules/svgo`) |
+| `win/` | this repository | Windows WPF app (not third-party) |
+
+When updating a vendored copy, update the version in this table in the same commit.
 
 Worth knowing before touching these:
 

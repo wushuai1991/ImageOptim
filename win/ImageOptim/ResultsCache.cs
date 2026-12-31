@@ -92,6 +92,12 @@ public sealed class ResultsCache
             return _unoptimizable.Contains(hash);
     }
 
+    /// <summary>缓存是否为空。空缓存无需计算文件哈希即可直接跳过查询（新装或清空后省一次整文件读取）。</summary>
+    public bool IsEmpty
+    {
+        get { lock (_lock) return _unoptimizable.Count == 0; }
+    }
+
     /// <summary>标记一个哈希为"无法进一步优化"。异步节流写盘，避免同步 IO 阻塞调用方。</summary>
     public void MarkUnoptimizable(string hash)
     {

@@ -2,6 +2,7 @@
 #import "ResultsDb.h"
 #import "log.h"
 #include <sqlite3.h>
+#include <arpa/inet.h>
 
 // 缓存的保留上限。这张表以前只增不删，长期使用会无限膨胀；
 // 修剪只会让缓存没命中（多做一次优化），不影响正确性。
@@ -10,14 +11,14 @@ static const int kMaxCachedResults = 20000;
 // 哈希槽位数：SHA-256 = 32 字节 = 8 × uint32_t
 enum { kHashWords = 8 };
 
-// 把哈希拼成 SQLite 的 blob 字面量 x'...'
-static NSString *hashHexLiteral(const uint32_t *hash) {
-    NSMutableString *hex = [NSMutableString stringWithString:@"x'"];
+// 把哈希转成 32 字节大端数据，与旧版 x'%08x...' 字面量的字节序列一致，
+// 老缓存行（主键是同一个 BLOB）继续命中。
+static NSData *hashData(const uint32_t *hash) {
+    uint32_t be[kHashWords];
     for (int i = 0; i < kHashWords; i++) {
-        [hex appendFormat:@"%08x", (unsigned int)hash[i]];
+        be[i] = htonl(hash[i]);
     }
-    [hex appendString:@"'"];
-    return hex;
+    return [NSData dataWithBytes:be length:sizeof(be)];
 }
 
 // 注意：这里必须写成内联表达式而不是 helper 函数——
@@ -27,9 +28,9 @@ static NSString *hashHexLiteral(const uint32_t *hash) {
 @implementation ResultsDb {
     sqlite3 *db;
     dispatch_queue_t sqlitequeue;
+    sqlite3_stmt *selectStmt;
+    sqlite3_stmt *insertStmt;
 }
-
-typedef BOOL (^rowcallback)(int numColumns, char **values, char **columnNames);
 
 - (instancetype)init {
     if ((self = [super init])) {
@@ -72,15 +73,36 @@ typedef BOOL (^rowcallback)(int numColumns, char **values, char **columnNames);
                 sqlite3_free(err);
                 err = NULL;
             }
+
+            // 预编译语句只在 sqlitequeue 上访问（队列串行），init 块先于后续查询入队，顺序安全。
+            if (SQLITE_OK != sqlite3_prepare_v2(self->db, "SELECT 1 FROM results WHERE inputs_hashsh = ? LIMIT 1", -1, &self->selectStmt, NULL)) {
+                IOWarn(@"Failed to prepare select: %s", sqlite3_errmsg(self->db));
+                self->selectStmt = NULL;
+            }
+            if (SQLITE_OK != sqlite3_prepare_v2(self->db, "INSERT OR REPLACE INTO results(inputs_hashsh, size, status) VALUES(?, ?, 1)", -1, &self->insertStmt, NULL)) {
+                IOWarn(@"Failed to prepare insert: %s", sqlite3_errmsg(self->db));
+                self->insertStmt = NULL;
+            }
         });
     }
     return self;
 }
 
 - (void)dealloc {
-    if (db) {
-        sqlite3 *dbtmp = db;
+    // 不让 block 捕获 self：dealloc 期间对 self 做 retain 会有风险，和原来一样先把指针取成本地变量。
+    sqlite3 *dbtmp = db;
+    sqlite3_stmt *selectTmp = selectStmt;
+    sqlite3_stmt *insertTmp = insertStmt;
+    selectStmt = NULL;
+    insertStmt = NULL;
+    if (dbtmp) {
         dispatch_sync(sqlitequeue, ^() {
+            if (selectTmp) {
+                sqlite3_finalize(selectTmp);
+            }
+            if (insertTmp) {
+                sqlite3_finalize(insertTmp);
+            }
             sqlite3_close(dbtmp);
         });
     }
@@ -89,40 +111,44 @@ typedef BOOL (^rowcallback)(int numColumns, char **values, char **columnNames);
 
 - (void)setUnoptimizableFileHash:(uint32_t[static 8])hash size:(NSUInteger)byteSizeOnDisk {
     IOAssertHashNonZero(hash);
+    NSData *blob = hashData(hash);
 
-    NSString *sql = [NSString stringWithFormat:@"INSERT OR REPLACE INTO results(inputs_hashsh, size, status) VALUES(%@, %lu, 1)", hashHexLiteral(hash), (unsigned long)byteSizeOnDisk];
-    [self runQuery:sql withBlock:nil];
+    dispatch_sync(sqlitequeue, ^() {
+        if (!self->insertStmt) {
+            IOWarn(@"Results cache insert statement unavailable");
+            return;
+        }
+        sqlite3_bind_blob(self->insertStmt, 1, blob.bytes, (int)blob.length, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(self->insertStmt, 2, (sqlite3_int64)byteSizeOnDisk);
+        if (SQLITE_DONE != sqlite3_step(self->insertStmt)) {
+            IOWarn(@"Results cache insert failed: %s", sqlite3_errmsg(self->db));
+        }
+        sqlite3_reset(self->insertStmt);
+        sqlite3_clear_bindings(self->insertStmt);
+    });
 }
 
 - (BOOL)getResultWithHash:(uint32_t[static 8])hash {
     IOAssertHashNonZero(hash);
+    NSData *blob = hashData(hash);
 
     BOOL __block found = NO;
-    NSString *sql = [NSString stringWithFormat:@"SELECT 1 FROM results WHERE inputs_hashsh = %@ LIMIT 1", hashHexLiteral(hash)];
-    [self runQuery:sql
-         withBlock:^BOOL(int c, char **a, char **b) {
-             found = YES;
-             return YES;
-         }];
-    return found;
-}
-
-static int invokeBlockCallback(void *blockp, int numColumns, char **values, char **columnNames) {
-    rowcallback b = (__bridge rowcallback)blockp;
-    return !b(numColumns, values, columnNames);
-}
-
-- (BOOL)runQuery:(NSString *)query withBlock:(rowcallback)block {
-    BOOL __block res = YES;
     dispatch_sync(sqlitequeue, ^() {
-        char *err = NULL;
-        if (SQLITE_OK != sqlite3_exec(self->db, [query UTF8String], block ? invokeBlockCallback : NULL, (__bridge void *)block, &err)) {
-            IOWarn(@"Query failed: %s in %@", err, query);
-            sqlite3_free(err);
-            res = NO;
+        if (!self->selectStmt) {
+            IOWarn(@"Results cache select statement unavailable");
+            return;
         }
+        sqlite3_bind_blob(self->selectStmt, 1, blob.bytes, (int)blob.length, SQLITE_TRANSIENT);
+        int rc = sqlite3_step(self->selectStmt);
+        if (rc == SQLITE_ROW) {
+            found = YES;
+        } else if (rc != SQLITE_DONE) {
+            IOWarn(@"Results cache select failed: %s", sqlite3_errmsg(self->db));
+        }
+        sqlite3_reset(self->selectStmt);
+        sqlite3_clear_bindings(self->selectStmt);
     });
-    return res;
+    return found;
 }
 
 @end

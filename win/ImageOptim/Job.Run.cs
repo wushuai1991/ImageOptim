@@ -117,23 +117,27 @@ public sealed partial class Job
 
             // 检查结果缓存（基于工具链的设置哈希）
             var settingsHash = ComputeSettingsHash(workers);
-            var fileHash = ResultsCache.ComputeHash(settingsHash, FilePath);
-            if (_cache.HasResult(fileHash))
+            string? fileHash = null;
+            if (!_cache.IsEmpty)
             {
-                if (IsStopping(runCts.Token))
+                fileHash = ResultsCache.ComputeHash(settingsHash, FilePath);
+                if (_cache.HasResult(fileHash))
                 {
-                    if (IsRunCurrent(runId))
+                    if (IsStopping(runCts.Token))
                     {
-                        Cleanup();
-                        lock (_lock) { _isDone = true; }
-                        SetStatus("wait", 1, "已停止");
+                        if (IsRunCurrent(runId))
+                        {
+                            Cleanup();
+                            lock (_lock) { _isDone = true; }
+                            SetStatus("wait", 1, "已停止");
+                        }
+                        return;
                     }
+                    SetStatus("noopt", 5, "文件无法进一步优化");
+                    lock (_lock) { _isDone = true; _wipInput = null; }
+                    Publish();
                     return;
                 }
-                SetStatus("noopt", 5, "文件无法进一步优化");
-                lock (_lock) { _isDone = true; _wipInput = null; }
-                Publish();
-                return;
             }
 
             bool stopNow = false;
@@ -235,7 +239,7 @@ public sealed partial class Job
                 return;
             }
 
-            SaveResultAndUpdateStatus(settingsHash);
+            SaveResultAndUpdateStatus(settingsHash, fileHash);
         }
         catch (Exception ex)
         {
@@ -306,7 +310,7 @@ public sealed partial class Job
         var name = worker.GetType().Name.Replace("Worker", "");
         SetStatus("progress", 4, $"开始 {name}");
 
-        string tempPath = worker.NewTempPath();
+        string tempPath = worker.NewTempPath(System.IO.Path.GetDirectoryName(input.Path));
         try
         {
             worker.OptimizeFile(input, tempPath);

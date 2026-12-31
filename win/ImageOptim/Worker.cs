@@ -64,12 +64,36 @@ public abstract class Worker
         return null;
     }
 
-    /// <summary>生成唯一的临时文件路径。</summary>
-    public string NewTempPath()
+    /// <summary>
+    /// 生成唯一的临时文件路径。优先放在 <paramref name="preferredDirectory"/>（通常是源文件所在目录），
+    /// 这样最终替换原文件是同卷的原子移动，省掉跨卷回退复制；目录不可写时退回系统临时目录。
+    /// </summary>
+    public string NewTempPath(string? preferredDirectory = null)
     {
-        return System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(),
-            $"ImageOptim.{GetType().Name}.{Environment.TickCount64}.{Guid.NewGuid():N}.tmp");
+        var name = $"ImageOptim.{GetType().Name}.{Environment.TickCount64}.{Guid.NewGuid():N}.tmp";
+        if (!string.IsNullOrEmpty(preferredDirectory) && IsDirectoryWritable(preferredDirectory))
+            return System.IO.Path.Combine(preferredDirectory, name);
+        return System.IO.Path.Combine(System.IO.Path.GetTempPath(), name);
+    }
+
+    /// <summary>用建一个探测文件再立刻删除来判断目录可写（不留下任何文件）。</summary>
+    private static bool IsDirectoryWritable(string directory)
+    {
+        try
+        {
+            if (!Directory.Exists(directory))
+                return false;
+            var probe = System.IO.Path.Combine(directory, $".imageoptim-probe-{Guid.NewGuid():N}.tmp");
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"源目录不可写，临时文件改用系统临时目录 {directory}: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>
@@ -136,9 +160,11 @@ public abstract class Worker
             }
         }, process);
 
-        // 读取输出（异步避免阻塞管道）
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
+        // 读取输出（异步避免阻塞管道）。只有需要解析输出的调用方（目前仅 jpegoptim）
+        // 才把整段输出留在内存里，其余工具边读边丢，避免逐行进度输出在大图上持续堆积。
+        bool captureOutput = onOutput != null;
+        var stdout = ReadOutputAsync(process.StandardOutput, captureOutput);
+        var stderr = ReadOutputAsync(process.StandardError, captureOutput);
 
         // stdin 也异步写：进程提前退出或管道缓冲写满时，同步 Write 会把当前线程卡在这里，
         // 连取消和超时判断都进不去（此时 stdout 的异步读还在跑，但主流程已被堵死）。
@@ -185,6 +211,21 @@ public abstract class Worker
         onOutput?.Invoke(output);
 
         return process.ExitCode;
+    }
+
+    /// <summary>
+    /// 异步读取进程输出。capture=false 时边读边丢（仍要把管道读空，否则子进程写满缓冲区会阻塞）。
+    /// </summary>
+    private static async Task<string> ReadOutputAsync(StreamReader reader, bool capture)
+    {
+        if (capture)
+            return await reader.ReadToEndAsync().ConfigureAwait(false);
+
+        var buffer = new char[4096];
+        while (await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false) > 0)
+        {
+        }
+        return "";
     }
 
     /// <summary>未启动或已释放的 Process 取 Id 会抛异常，日志里只做尽力而为。</summary>
