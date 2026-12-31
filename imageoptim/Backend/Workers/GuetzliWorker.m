@@ -9,6 +9,7 @@
 #import "GuetzliWorker.h"
 #import "../Job.h"
 #import "../TempFile.h"
+#import "../ImageMetadata.h"
 #import "../../log.h"
 #import <ImageIO/ImageIO.h>
 
@@ -17,12 +18,15 @@
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults serialQueue:(dispatch_queue_t)q file:(Job *)aFile {
     if (self = [super initWithFile:aFile]) {
         queue = q;
-        level = [defaults boolForKey:@"LossyEnabled"] ? [defaults integerForKey:@"JpegOptimMaxQuality"] : 95;
-        if (level < 84) {
-            level = 84;
-        }
+        // Guetzli 没有无损模式，契约要求 lossyEnabled 才会走到这里
+        level = MAX(84, [defaults integerForKey:@"JpegOptimMaxQuality"]);
+        strip = [defaults boolForKey:@"JpegTranStripAll"];
     }
     return self;
+}
+
+- (NSInteger)settingsIdentifier {
+    return level * 2 + strip;
 }
 
 - (BOOL)makesNonOptimizingModifications {
@@ -84,6 +88,11 @@
     }
 
     if (!ok) return NO;
+
+    // guetzli 不输出任何元信息。输入已转成 sRGB 时不能再套原图的色彩配置
+    if (!strip && ![ImageMetadata copyFromURL:file.path toJPEG:temp includeICC:preparedInput == nil]) {
+        return NO;
+    }
 
     TempFile *output = [file tempCopyOfPath:temp];
 

@@ -4,27 +4,25 @@ namespace ImageOptim;
 
 /// <summary>
 /// jpegli：Google/libjxl 项目的现代 JPEG 编码器。
-/// 在视觉质量下可比 MozJPEG 提供更高压缩率，作为 JPEG 优化的首选工具。
+/// 在视觉质量下可比 MozJPEG 提供更高压缩率，作为 JPEG 有损压缩的首选工具。
+/// 它总是重新编码像素，没有无损模式，因此契约要求 lossyEnabled 才会加入工具链。
 ///
 /// 命令行工具名：cjpegli.exe（来自 libjxl 官方 Windows 静态构建）
 /// </summary>
 public sealed class JpegliWorker : Worker
 {
     private readonly int _quality;
+    private readonly bool _strip;
 
     public JpegliWorker(Job job, Preferences prefs) : base(job)
     {
-        // 与 JpegOptim 保持一致：启用有损时使用用户设定的最大质量；否则用较高质量（92）近视觉无损
-        _quality = prefs.LossyEnabled ? prefs.JpegOptimMaxQuality : 92;
+        _quality = prefs.JpegOptimMaxQuality;
+        _strip = prefs.JpegTranStripAll;
     }
 
-    /// <summary>
-    /// 只跟质量有关。原实现在键里塞了 strip 位，但 cjpegli 没有剥离元数据的开关（见下），
-    /// 那一位会把"改剥离设置"错误地算成换了一套工具链，白丢一次缓存。
-    /// </summary>
-    public override int SettingsIdentifier => _quality;
+    public override int SettingsIdentifier => _quality * 2 + (_strip ? 1 : 0);
 
-    /// <summary>jpegli 重新编码 JPEG，属于视觉近无损但字节层面有变化。</summary>
+    /// <summary>jpegli 重新编码 JPEG，像素会变化。</summary>
     public override bool MakesNonOptimizingModifications => true;
 
     public override bool OptimizeFile(ImageFile file, string tempPath)
@@ -47,16 +45,16 @@ public sealed class JpegliWorker : Worker
             args.Add("--chroma_subsampling=444");
         }
 
-        // cjpegli 没有剥离元数据的开关，它会按内置策略处理 EXIF/ICC（默认保留 ICC）。
-        // "剥离元数据"由阶段二的无损工具兜底：jpegtran 用 -copy none 从 jpegli 的产物里清一遍
-        // （体积通常还会再小一点）。若用户关掉了 jpegtran，元数据会随 jpegli 的产物保留。
-
         int code = RunProcess(exe, args);
         if (code != 0)
             return false;
 
         if (!File.Exists(tempPath) || new FileInfo(tempPath).Length == 0)
             return false;
+
+        // cjpegli 只写 ICC，会丢掉 EXIF（含拍摄方向）、XMP、IPTC 等，需从输入补回
+        if (!_strip)
+            ImageMetadata.CopyToJpeg(file.Path, tempPath, includeIcc: true);
 
         return Job.SetFileOptimized(tempPath, "jpegli");
     }

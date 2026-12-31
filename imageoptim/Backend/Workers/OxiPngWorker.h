@@ -9,8 +9,8 @@
 
 @interface OxiPngWorker : CommandWorker {
     NSInteger optlevel;
-    BOOL strip;
+    BOOL strip, lossy;
 }
 
-- (instancetype)initWithLevel:(NSInteger)level stripMetadata:(BOOL)aStrip file:(Job *)aFile;
+- (instancetype)initWithLevel:(NSInteger)level stripMetadata:(BOOL)aStrip lossy:(BOOL)isLossy file:(Job *)aFile;
 @end

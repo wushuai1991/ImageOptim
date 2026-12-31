@@ -7,6 +7,7 @@ public sealed class ZopfliWorker : Worker
 {
     private readonly int _iterations;
     private readonly bool _strip;
+    private readonly bool _lossy;
     private readonly int _requestedLevel;
     public bool AlternativeStrategy { get; set; }
 
@@ -14,10 +15,11 @@ public sealed class ZopfliWorker : Worker
     {
         _iterations = 3 + 3 * level;
         _strip = prefs.PngOutRemoveChunks;
+        _lossy = prefs.LossyEnabled;
         _requestedLevel = level;
     }
 
-    public override int SettingsIdentifier => _iterations * 4 + (_strip ? 2 : 0) + (AlternativeStrategy ? 1 : 0);
+    public override int SettingsIdentifier => _iterations * 8 + (_lossy ? 4 : 0) + (_strip ? 2 : 0) + (AlternativeStrategy ? 1 : 0);
 
     public override bool MakesNonOptimizingModifications => true;
 
@@ -28,10 +30,13 @@ public sealed class ZopfliWorker : Worker
         var exe = FindExecutable("zopflipng");
         if (exe == null) return false;
 
-        var args = new List<string> { "--lossy_transparent", "-y" };
+        var args = new List<string> { "-y" };
+        // 会改写全透明像素的颜色值，严格说不是无损
+        if (_lossy)
+            args.Insert(0, "--lossy_transparent");
         if (!_strip)
         {
-            args.Insert(0, "--keepchunks=tEXt,zTXt,iTXt,gAMA,sRGB,iCCP,bKGD,pHYs,sBIT,tIME,oFFs,acTL,fcTL,fdAT,prVW,mkBF,mkTS,mkBS,mkBT");
+            args.Insert(0, "--keepchunks=tEXt,zTXt,iTXt,gAMA,sRGB,iCCP,bKGD,pHYs,sBIT,tIME,eXIf,oFFs,acTL,fcTL,fdAT,prVW,mkBF,mkTS,mkBS,mkBT");
         }
 
         int actualIterations = _iterations;

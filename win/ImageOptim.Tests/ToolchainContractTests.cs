@@ -95,6 +95,51 @@ public sealed class ToolchainContractTests
         Assert.DoesNotContain("windows", svgo.Platforms!);
     }
 
+    private static string[] BuildIds(FileType type, Preferences prefs)
+    {
+        bool lossyConverted = false;
+        var job = new Job("test", new ResultsCache(Path.GetTempPath()), prefs);
+        return Toolchain.Build(type, job, prefs, ref lossyConverted).Select(w => w.GetType().Name).ToArray();
+    }
+
+    [Theory]
+    [InlineData(JpegToolMode.Best)]
+    [InlineData(JpegToolMode.Jpegli)]
+    [InlineData(JpegToolMode.MozJpeg)]
+    [InlineData(JpegToolMode.JpegOptim)]
+    [InlineData(JpegToolMode.Guetzli)]
+    public void Lossless_JpegUsesOnlyLosslessTools(JpegToolMode mode)
+    {
+        var prefs = new Preferences { LossyEnabled = false, JpegToolMode = mode, GuetzliEnabled = true, JpegOptimMaxQuality = 90 };
+        var ids = BuildIds(FileType.Jpeg, prefs);
+
+        Assert.NotEmpty(ids);
+        Assert.All(ids, id => Assert.Contains(id, new[] { nameof(JpegtranWorker), nameof(JpegoptimWorker) }));
+    }
+
+    [Fact]
+    public void Lossless_NeverQuantizesOrConverts()
+    {
+        var prefs = new Preferences { LossyEnabled = false, ConvertToJpegEnabled = true };
+
+        var png = BuildIds(FileType.Png, prefs);
+        Assert.Contains(nameof(OxiPngWorker), png);
+        Assert.DoesNotContain(nameof(PngquantWorker), png);
+        Assert.DoesNotContain(nameof(JpegConvertWorker), png);
+        Assert.Empty(BuildIds(FileType.Bmp, prefs));
+        Assert.Empty(BuildIds(FileType.Webp, prefs));
+    }
+
+    [Fact]
+    public void Conversion_EncodesDirectlyFromOriginal()
+    {
+        var prefs = new Preferences { LossyEnabled = true, ConvertToJpegEnabled = true };
+        Assert.Equal(new[] { nameof(JpegConvertWorker) }, BuildIds(FileType.Png, prefs));
+
+        prefs.ConvertToJpegEnabled = false;
+        Assert.Contains(nameof(PngquantWorker), BuildIds(FileType.Png, prefs));
+    }
+
     [Fact]
     public void Contract_UnknownFlagsAreNotUsed()
     {

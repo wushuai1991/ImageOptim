@@ -15,7 +15,7 @@
 /// 「另存 .jpg」分支，而不是原地覆盖原文件。
 @interface JpegConvertWorker : Worker
 
-- (instancetype)initWithQuality:(NSInteger)quality file:(Job *)aJob;
+- (instancetype)initWithQuality:(NSInteger)quality stripMetadata:(BOOL)strip file:(Job *)aJob;
 
 @property (readonly) NSInteger quality;
 

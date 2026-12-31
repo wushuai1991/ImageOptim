@@ -394,6 +394,12 @@ static void appendFormatNameIfLossyEnabled(NSUserDefaults *defs, NSString *name,
     [self openURL:@"https://imageoptim.com"];
 }
 
+/// 本项目是 fork，没有自己的 Sparkle 更新源；官方更新源会用官方版本覆盖本应用，
+/// 所以「检查更新」只打开发布页，由用户手动下载。
+- (IBAction)openReleasesPage:(id)sender {
+    [self openURL:@"https://github.com/wushuai1991/ImageOptim/releases"];
+}
+
 - (IBAction)viewSource:(id)sender {
     [self openURL:@"https://imageoptim.com/source"];
 }

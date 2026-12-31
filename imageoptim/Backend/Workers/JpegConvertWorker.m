@@ -7,6 +7,7 @@
 #import "Job.h"
 #import "File.h"
 #import "TempFile.h"
+#import "../ImageMetadata.h"
 #import "../../log.h"
 #import <ImageIO/ImageIO.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -14,17 +15,20 @@
 #include <signal.h>
 #include <stdatomic.h>
 
-@implementation JpegConvertWorker
+@implementation JpegConvertWorker {
+    BOOL _strip;
+}
 
-- (instancetype)initWithQuality:(NSInteger)quality file:(Job *)aJob {
+- (instancetype)initWithQuality:(NSInteger)quality stripMetadata:(BOOL)strip file:(Job *)aJob {
     if (self = [super initWithFile:aJob]) {
         _quality = MAX(1, MIN(100, quality));
+        _strip = strip;
     }
     return self;
 }
 
 - (NSInteger)settingsIdentifier {
-    return 9000 + _quality;
+    return 9000 + _quality * 2 + _strip;
 }
 
 // 同样的输入每次都会得到同样的结果，但「转换」不是原地优化：
@@ -34,7 +38,7 @@
 }
 
 - (NSString *)toolName {
-    switch (self.job.wipInput->fileType) {
+    switch (self.job.unoptimizedInput->fileType) {
         case FILETYPE_BMP: return @"BMP→JPEG";
         case FILETYPE_WEBP: return @"WebP→JPEG";
         default: return @"PNG→JPEG";
@@ -54,7 +58,8 @@
 }
 
 - (void)run {
-    File *input = self.job.wipInput;
+    // 始终从原图编码，避免先量化再编码的双重损失
+    File *input = self.job.unoptimizedInput;
     if (!input || [self isCancelled]) {
         return;
     }
@@ -71,6 +76,11 @@
         converted = [self convertURL:input.path toURL:tempPath];
     } @catch (NSException *e) {
         IOWarn(@"%@ failed: %@: %@", [self className], [e name], e);
+    }
+
+    // 色彩配置由 ImageIO 按绘制所用的色彩空间写入，这里只补 EXIF / XMP / 文本
+    if (converted && !_strip) {
+        converted = [ImageMetadata copyFromURL:input.path toJPEG:tempPath includeICC:NO];
     }
 
     if (!converted || [self isCancelled]) {
@@ -120,6 +130,18 @@
     return ok;
 }
 
+/// 保留元信息时沿用原图的 RGB 色彩空间（ImageIO 会写入对应配置），其余情况转成 sRGB。
+- (CGColorSpaceRef)copyOutputColorSpaceForImage:(CGImageRef)image CF_RETURNS_RETAINED {
+    CGColorSpaceRef space = CGImageGetColorSpace(image);
+    if (space && CGColorSpaceGetModel(space) == kCGColorSpaceModelIndexed) {
+        space = CGColorSpaceGetBaseColorSpace(space);
+    }
+    if (!_strip && space && CGColorSpaceGetModel(space) == kCGColorSpaceModelRGB && CGColorSpaceSupportsOutput(space)) {
+        return CGColorSpaceRetain(space);
+    }
+    return CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+}
+
 /// JPEG 没有透明通道，先把图画到白底上，避免透明区域变成黑色。
 - (BOOL)encodeSource:(CGImageSourceRef)source toURL:(NSURL *)dstURL {
     CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
@@ -134,7 +156,7 @@
     size_t height = CGImageGetHeight(image);
 
     CGImageRef flattened = NULL;
-    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGColorSpaceRef colorSpace = [self copyOutputColorSpaceForImage:image];
     CGContextRef context = NULL;
     if (width && height && colorSpace) {
         // 两个枚举分属 CGImageAlphaInfo 与 CGBitmapInfo，clang 21 起对混用报 -Wenum-enum-conversion，需显式转换
@@ -170,7 +192,7 @@
         CFDictionarySetValue(options, kCGImageDestinationLossyCompressionQuality, qualityNumber);
         CFRelease(qualityNumber);
 
-        // 只保留 DPI：PNG/BMP/WebP 里可能带 eXIf 方向信息，直接透传会与已绘制的像素双重旋转
+        // 这里只写 DPI；EXIF（含方向）、XMP、文本由 ImageMetadata 从原图逐字节搬运
         if (properties) {
             CFTypeRef dpiWidth = CFDictionaryGetValue(properties, kCGImagePropertyDPIWidth);
             CFTypeRef dpiHeight = CFDictionaryGetValue(properties, kCGImagePropertyDPIHeight);

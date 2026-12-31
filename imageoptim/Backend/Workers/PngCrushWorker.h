@@ -9,7 +9,7 @@
 
 @interface PngCrushWorker : CommandWorker {
     int firstIdatSize;
-    BOOL strip, brute;
+    BOOL strip, brute, lossy;
 }
 
 - (instancetype)initWithLevel:(NSInteger)level defaults:(NSUserDefaults *)defaults file:(Job *)aFile;

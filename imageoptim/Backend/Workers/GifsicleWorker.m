@@ -23,7 +23,7 @@
                             interlace ? @"--interlace" : @"--no-interlace",
                             @"-O3",
                             @"--careful",/* needed for Safari/Preview decoding bug */
-                            @"--no-comments",@"--no-names",@"--same-delay",@"--same-loopcount",@"--no-warnings",
+                            @"--same-delay",@"--same-loopcount",@"--no-warnings",
                             @"--",file.path,nil];
 
     BOOL isLossy = quality < 100;

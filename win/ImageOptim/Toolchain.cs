@@ -196,9 +196,9 @@ public static class Toolchain
 
         return id switch
         {
-            "pngquant" => new PngquantWorker(job, level, prefs.PngMinQuality),
+            "pngquant" => new PngquantWorker(job, level, prefs.PngMinQuality, prefs.PngOutRemoveChunks),
             "pngcrush" => new PngCrushWorker(job, level, prefs),
-            "oxipng" => new OxiPngWorker(job, level, prefs.PngOutRemoveChunks),
+            "oxipng" => new OxiPngWorker(job, level, prefs.PngOutRemoveChunks, prefs.LossyEnabled),
             "pngout" => new PngoutWorker(job, level, prefs),
             "advpng" => new AdvCompWorker(job, level),
             "zopfli" => new ZopfliWorker(job, level, prefs) { AlternativeStrategy = false },

@@ -105,13 +105,13 @@ static BOOL IOContractConditionsMatch(NSArray *conditions, NSUserDefaults *defs,
 
 static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, NSInteger level, BOOL lossyEnabled, BOOL hasBeenRunBefore, dispatch_queue_t serialQueue, Job *job) {
     if ([toolId isEqualToString:@"pngquant"]) {
-        return [[PngquantWorker alloc] initWithLevel:level minQuality:(NSUInteger)MAX(0, [defs integerForKey:@"PngMinQuality"]) file:job];
+        return [[PngquantWorker alloc] initWithLevel:level minQuality:(NSUInteger)MAX(0, [defs integerForKey:@"PngMinQuality"]) stripMetadata:[defs boolForKey:@"PngOutRemoveChunks"] file:job];
     }
     if ([toolId isEqualToString:@"pngcrush"]) {
         return [[PngCrushWorker alloc] initWithLevel:level defaults:defs file:job];
     }
     if ([toolId isEqualToString:@"oxipng"]) {
-        return [[OxiPngWorker alloc] initWithLevel:level stripMetadata:[defs boolForKey:@"PngOutRemoveChunks"] file:job];
+        return [[OxiPngWorker alloc] initWithLevel:level stripMetadata:[defs boolForKey:@"PngOutRemoveChunks"] lossy:lossyEnabled file:job];
     }
     if ([toolId isEqualToString:@"pngout"]) {
         return [[PngoutWorker alloc] initWithLevel:level defaults:defs file:job];
@@ -152,7 +152,7 @@ static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, N
         return [[SvgcleanerWorker alloc] initWithLossy:lossyEnabled job:job];
     }
     if ([toolId isEqualToString:@"jpegconvert"]) {
-        return [[JpegConvertWorker alloc] initWithQuality:[defs integerForKey:@"JpegOptimMaxQuality"] file:job];
+        return [[JpegConvertWorker alloc] initWithQuality:[defs integerForKey:@"JpegOptimMaxQuality"] stripMetadata:[defs boolForKey:@"JpegTranStripAll"] file:job];
     }
     // jpegli 为 Windows 专有（契约 platforms: ["windows"]），macOS 不会走到这里
     return nil;
@@ -218,10 +218,10 @@ static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, N
     // 用 SHA-256 而非已被弃用的 CC_MD5（缓存键，非安全用途，但能顺带去掉 -Wdeprecated 压制）
     // 键里必须同时包含 Worker 类型：不同工具的 settingsIdentifier 可能撞值（例如 svgo 与
     // svgcleaner 都是 5/6，pngquant 质量 62 与 zopfli level 4 也是 62），只哈希整数会让
-    // 切换工具后误命中旧缓存。版本前缀升到 "5" 统一作废旧的碰撞缓存。
+    // 切换工具后误命中旧缓存。工具参数变化时两端一起升版本前缀，作废旧缓存。
     CC_SHA256_CTX sha256ctx = {};
     CC_SHA256_Init(&sha256ctx);
-    CC_SHA256_Update(&sha256ctx, "5", 1); // to update when programs change（"4"→"5" 同时作废旧缓存）
+    CC_SHA256_Update(&sha256ctx, "6", 1); // to update when programs change
     for (Worker *w in allWorkers) {
         NSData *className = [NSStringFromClass([w class]) dataUsingEncoding:NSUTF8StringEncoding];
         uint32_t nameLength = (uint32_t)className.length;
@@ -270,8 +270,8 @@ static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, N
     NSMutableArray *runLater = [NSMutableArray new];
 
     NSMutableArray *worker_list = [NSMutableArray new];
-    // 格式转换（PNG/BMP → JPEG）不是普通优化工具：它必须在所有无损工具跑完之后，
-    // 以「当前最优结果」为输入，因此单独持有、单独排队。
+    // 格式转换（PNG/BMP/WebP → JPEG）不是普通优化工具，单独持有、单独排队。
+    // 它始终从原图编码：契约在转换时不会再加入其它工具，避免先量化再编码的双重损失。
     Worker *convertWorker = nil;
     NSInteger level = [defs integerForKey:@"AdvPngLevel"]; // AdvPNG setting is reused for all tools now
     BOOL lossyEnabled = [defs boolForKey:@"LossyEnabled"];
@@ -364,7 +364,6 @@ static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, N
         NSArray *setFlags = tool[@"setFlags"];
         BOOL setsLossyConverted = [setFlags isKindOfClass:[NSArray class]] && [setFlags containsObject:@"lossyConverted"];
 
-        // 格式转换（PNG/BMP → JPEG）必须在所有无损工具跑完之后，以当前最优结果为输入
         if ([toolId isEqualToString:@"jpegconvert"]) {
             convertWorker = worker;
         } else if ([toolId isEqualToString:@"pngquant"] || [toolId isEqualToString:@"gifsicle_lossy"]) {
@@ -381,8 +380,8 @@ static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, N
     lossyConverted = lossy;
 
     if (!convertWorker && (input->fileType == FILETYPE_BMP || input->fileType == FILETYPE_WEBP)) {
-        // BMP / WebP 没有可用的无损优化工具，转成 JPEG 才有意义
-        [self setError:NSLocalizedString(@"Enable \"Convert PNG/BMP/WebP to JPEG\" in Preferences to process BMP or WebP files", @"tooltip")];
+        // BMP / WebP 没有可用的无损优化工具，转成 JPEG（有损）才有意义
+        [self setError:NSLocalizedString(@"Enable lossy minification and \"Convert PNG/BMP/WebP to JPEG\" in Preferences to process BMP or WebP files", @"tooltip")];
         [self cleanup];
         return;
     }
@@ -458,7 +457,7 @@ static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, N
     }
 
     if (convertWorker) {
-        // 转换排在最后：依赖全部无损工具，输入必然是当前最优的无损结果
+        // 转换排在最后，等其它工具（如果有）全部结束
         for (Worker *w in runLater) {
             [convertWorker addDependency:w];
         }

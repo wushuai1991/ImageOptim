@@ -103,7 +103,9 @@ public sealed partial class Job
             {
                 lock (_lock) { _isDone = true; }
                 if (input.Type == FileType.Bmp || input.Type == FileType.Webp)
-                    SetError("BMP/WebP 没有无损优化工具，请先在偏好设置中开启「将 PNG/BMP/WebP 转换为 JPEG」");
+                    SetError("BMP/WebP 没有无损优化工具，请先在偏好设置中开启「启用有损压缩」和「将 PNG/BMP/WebP 转换为 JPEG」");
+                else if (input.Type == FileType.Jpeg && !_prefs.LossyEnabled)
+                    SetError("已关闭有损压缩，但没有启用无损的 JPEG 工具，请在偏好设置中勾选 MozJPEG 或 JpegOptim");
                 else if (input.Type == FileType.Jpeg &&
                          _prefs.JpegToolMode == JpegToolMode.Guetzli && _prefs.JpegOptimMaxQuality < 80)
                     // 契约要求 Guetzli 的 JpegOptimMaxQuality >= 80，否则这条 when 不成立 → 空工具链。
@@ -171,8 +173,8 @@ public sealed partial class Job
             // 阶段一：会产生「非优化性修改」的工具（有损压缩、剥离元数据）串行先跑，
             //         每个都基于"当前最优结果"，因此效果可叠加。
             // 阶段二：其余无损工具并行竞争，输入固定为阶段一结束时的最优结果。
-            // 格式转换（PNG/BMP → JPEG）不参与这两阶段的竞争：它必须以所有无损工具的最优结果为输入，
-            // 所以单独摘出来，在两阶段都结束后再跑（与 macOS 的 convertWorker 依赖关系等价）。
+            // 格式转换（PNG/BMP/WebP → JPEG）不参与这两阶段的竞争，单独摘出来最后跑。
+            // 它始终从原图编码：契约在转换时不会再加入其它工具，避免先量化再编码的双重损失。
             var convertWorker = workers.OfType<JpegConvertWorker>().FirstOrDefault();
             var optimizingWorkers = convertWorker == null
                 ? workers
@@ -216,10 +218,10 @@ public sealed partial class Job
             }
             Task.WaitAll(running.ToArray());
 
-            // 最后一步：以最优无损结果为输入转成 JPEG
+            // 最后一步：从原图转成 JPEG
             if (convertWorker != null && !IsStopping(runCts.Token))
             {
-                RunWorkerSerially(convertWorker, CurrentBestInput(input), processBudget, runCts.Token);
+                RunWorkerSerially(convertWorker, input, processBudget, runCts.Token);
             }
 
             lock (_lock)
@@ -335,13 +337,13 @@ public sealed partial class Job
 
     private byte[] ComputeSettingsHash(List<Worker> workers)
     {
-        // 与 macOS 版对齐：SHA-256 + 版本字节 5（macOS 的前缀也升到了 "5"）。
+        // 与 macOS 版对齐：SHA-256 + 版本字节 6（工具参数变化时两端一起升）。
         // 必须把 Worker 类型名也哈希进去：不同工具的 SettingsIdentifier 可能撞值
         // （如 svgo/svgcleaner 同为 5/6、pngquant 质量 62 与 zopfli level 4 同为 62），
         // 只哈希整数会在切换工具后误命中旧缓存。版本号升位让旧缓存自然失效。
         using var sha256 = SHA256.Create();
         using var ms = new MemoryStream();
-        ms.WriteByte(5);
+        ms.WriteByte(6);
         foreach (var w in workers)
         {
             var typeBytes = Encoding.UTF8.GetBytes(w.GetType().Name);

@@ -8,15 +8,16 @@ namespace ImageOptim;
 public sealed class GuetzliWorker : Worker
 {
     private readonly int _quality;
+    private readonly bool _strip;
 
     public GuetzliWorker(Job job, Preferences prefs) : base(job)
     {
-        _quality = prefs.LossyEnabled ? prefs.JpegOptimMaxQuality : 95;
-        if (_quality < 84) _quality = 84;
+        // Guetzli 没有无损模式，契约要求 lossyEnabled 才会走到这里
+        _quality = Math.Max(84, prefs.JpegOptimMaxQuality);
+        _strip = prefs.JpegTranStripAll;
     }
 
-    /// <summary>低位是"输入先转 sRGB"的版本标记：换了预处理就得让旧缓存失效。</summary>
-    public override int SettingsIdentifier => _quality * 2 + 1;
+    public override int SettingsIdentifier => _quality * 2 + (_strip ? 1 : 0);
 
     public override bool MakesNonOptimizingModifications => true;
 
@@ -45,6 +46,10 @@ public sealed class GuetzliWorker : Worker
             int code = RunProcess(exe, args, timeoutMs: 30 * 60 * 1000);
             if (code != 0)
                 return false;
+
+            // guetzli 不输出任何元信息。输入已转成 sRGB 时不能再套原图的色彩配置
+            if (!_strip)
+                ImageMetadata.CopyToJpeg(file.Path, tempPath, includeIcc: preparedInput == null);
 
             return Job.SetFileOptimized(tempPath, "Guetzli");
         }

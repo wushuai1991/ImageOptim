@@ -1,58 +1,60 @@
 # ImageOptim
 
-[ImageOptim](https://imageoptim.com) is a GUI for lossless image optimization tools: Zopfli, PNGOUT, [OxiPNG](https://lib.rs/crates/oxipng), AdvPNG, PNGCrush, [JPEGOptim](https://github.com/tjko/jpegoptim), Jpegtran, [Guetzli](https://github.com/google/guetzli), [Gifsicle](https://kornel.ski/lossygif), [SVGO](https://github.com/svg/svgo), [svgcleaner](https://github.com/RazrFalcon/svgcleaner) and [MozJPEG](https://github.com/mozilla/mozjpeg).
+[ImageOptim](https://imageoptim.com) 是面向无损图像优化工具的图形界面：Zopfli、PNGOUT、[OxiPNG](https://lib.rs/crates/oxipng)、AdvPNG、PNGCrush、[JPEGOptim](https://github.com/tjko/jpegoptim)、Jpegtran、[Guetzli](https://github.com/google/guetzli)、[Gifsicle](https://kornel.ski/lossygif)、[SVGO](https://github.com/svg/svgo)、[svgcleaner](https://github.com/RazrFalcon/svgcleaner) 与 [MozJPEG](https://github.com/mozilla/mozjpeg)。
 
-## Building
+各优化工具的特点与优缺点见 [docs/tools.md](docs/tools.md)。
 
-Requires:
+## 构建
+
+需要：
 
 * Xcode
-* [Rust](https://rust-lang.org/) installed via [rustup](https://www.rustup.rs/) (not Homebrew).
+* 通过 [rustup](https://www.rustup.rs/) 安装的 [Rust](https://rust-lang.org/)（不要用 Homebrew 装）。
 
 ```sh
 git clone --recursive https://imageoptim.com ImageOptim
 cd ImageOptim
 ```
 
-To get started, open `imageoptim/ImageOptim.xcodeproj`. It will automatically download and build all subprojects when run in Xcode.
+打开 `imageoptim/ImageOptim.xcodeproj` 即可开始。在 Xcode 中运行时，它会自动下载并构建所有子项目。
 
-If the first build fails with `Build input file cannot be found: .../zlib/trees.c` (or other subproject sources), just build again: Xcode 26 scans dependencies before the subproject download targets have produced the sources.
+如果首次构建失败并报错 `Build input file cannot be found: .../zlib/trees.c`（或其它子项目源码），再构建一次即可：Xcode 26 会在子项目下载目标产出源码之前就扫描依赖。
 
-In case of build errors, these sometimes help:
+如果遇到构建错误，以下操作有时能解决：
 
 ```sh
 git submodule update --init
 ```
 
 ```sh
-cd gifsicle # or pngquant
+cd gifsicle # 或 pngquant
 make clean
 make
 ```
 
 ### Windows
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) (`win/**/*.csproj` target `net10.0-windows`).
+需要 [.NET 10 SDK](https://dotnet.microsoft.com/download)（`win/**/*.csproj` 目标为 `net10.0-windows`）。
 
 ```sh
 dotnet build win/ImageOptim.sln -c Release -p:DownloadTools=false
 dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj -c Release -p:DownloadTools=false
 ```
 
-On macOS/Linux the build also needs `-p:EnableWindowsTargeting=true`, but WPF tests can only run on Windows.
-`-p:DownloadTools=false` skips fetching the optimizer binaries (`win/tools/download-tools.ps1`); drop it on Windows when you want them.
+在 macOS/Linux 上构建还需要 `-p:EnableWindowsTargeting=true`，但 WPF 测试只能在 Windows 上运行。
+`-p:DownloadTools=false` 会跳过下载优化器二进制（`win/tools/download-tools.ps1`）；在 Windows 上需要这些二进制时去掉该参数。
 
-### Tests
+### 测试
 
-* Backend (macOS): `xcodebuild test -project imageoptim/ImageOptim.xcodeproj -scheme BackendTests -destination 'platform=macOS' CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=""` (needs Rust, since the test host links the Rust-built tools).
-* Windows: `dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj -c Release -p:DownloadTools=false`
-* Toolchain contract: `python3 scripts/check-toolchain.py .` — validates `shared/toolchain.json` against both platforms.
+* 后端（macOS）：`xcodebuild test -project imageoptim/ImageOptim.xcodeproj -scheme BackendTests -destination 'platform=macOS' CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=""`（需要 Rust，因为测试宿主会链接 Rust 构建的工具）。
+* Windows：`dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj -c Release -p:DownloadTools=false`
+* 工具链契约：`python3 scripts/check-toolchain.py .` —— 校验 `shared/toolchain.json` 与双端实现是否一致。
 
-## Third-party dependencies
+## 第三方依赖
 
-### Submodules (compiled into the app)
+### 子模块（编译进应用）
 
-| Path | Upstream | Pinned at | Version reported by `git submodule status` |
+| 路径 | 上游 | 锁定提交 | `git submodule status` 报告的版本 |
 | --- | --- | --- | --- |
 | `Sparkle` | `ImageOptim/temporary-patch-Sparkle` | `18186c4` | `1.26.0-a1-53` |
 | `gifsicle/orig` | `pornel/giflossy` | `ad823b8` | `v1.88-90` |
@@ -64,58 +66,58 @@ On macOS/Linux the build also needs `-p:EnableWindowsTargeting=true`, but WPF te
 | `svgcleaner/src` | `RazrFalcon/svgcleaner` | `575eac7` | `v0.4-351` |
 | `zopfli-png/zopfli` | `ImageOptim/zopfli` | `ba79a65` | `zopfli-1.0.0-135` |
 
-Everything else in the tree is vendored (not a submodule); versions as of the last sync:
+仓库中其余内容均为直接内置（vendored，非子模块），版本为最近一次同步时的版本：
 
-| Path | Upstream | Version / provenance |
+| 路径 | 上游 | 版本 / 来源 |
 | --- | --- | --- |
 | `advpng/` | AdvanceCOMP | 1.15 |
 | `pngcrush/` | pngcrush | 1.8.10 |
-| `zlib/` | zlib (optipng fork) | 1.2.11-optipng |
-| `libpng/` | libpng (optipng fork) | 1.4.5-optipng |
-| `jpegtran/` | build project only | sources come from the `libjpeg/src` submodule |
-| `svgo/` | svgo integration glue | glue 1.0.0, bundled `svgo` 1.3.2 (`svgo/node_modules/svgo`) |
-| `win/` | this repository | Windows WPF app (not third-party) |
+| `zlib/` | zlib（optipng fork） | 1.2.11-optipng |
+| `libpng/` | libpng（optipng fork） | 1.4.5-optipng |
+| `jpegtran/` | 仅构建工程 | 源码来自 `libjpeg/src` 子模块 |
+| `svgo/` | svgo 集成封装 | 封装 1.0.0，内置 `svgo` 1.3.2（`svgo/node_modules/svgo`） |
+| `win/` | 本仓库 | Windows WPF 应用（非第三方） |
 
-When updating a vendored copy, update the version in this table in the same commit.
+更新内置副本时，请在同一提交中更新上表中的版本。
 
-Worth knowing before touching these:
+动手修改这些内容前需要知道：
 
-* **`Sparkle` is a fork** (`temporary-patch-Sparkle`), used while the required patch is not upstream.
-  Do not "upgrade to upstream Sparkle" without re-applying or upstreaming that patch first — check
-  `git -C Sparkle log --oneline` and diff against the matching upstream tag.
-* `gifsicle/orig` is **giflossy**, not upstream gifsicle (lossy GIF support).
-* `libjpeg/src` is **mozjpeg-cocoa**, not upstream mozjpeg.
-* `oxipng`, `pngquant` and `svgcleaner` are built by Xcode build rules that shell out to `cargo build`,
-  hence the Rust requirement above. If `cargo` is missing the build fails inside those targets with
-  `RuleScriptExecution ... Cargo.toml`.
+* **`Sparkle` 是 fork**（`temporary-patch-Sparkle`），在所需补丁尚未进入上游前使用。
+  不要在未重新应用或上游化该补丁的情况下"升级到上游 Sparkle" —— 先查看
+  `git -C Sparkle log --oneline`，并与对应的上游 tag 做 diff。
+* `gifsicle/orig` 是 **giflossy**，不是上游 gifsicle（支持有损 GIF）。
+* `libjpeg/src` 是 **mozjpeg-cocoa**，不是上游 mozjpeg。
+* `oxipng`、`pngquant` 与 `svgcleaner` 由 Xcode 构建规则调用 `cargo build` 构建，
+  因此需要上文提到的 Rust。若缺少 `cargo`，这些目标内会报
+  `RuleScriptExecution ... Cargo.toml` 而构建失败。
 
-Upgrade procedure for a submodule:
+子模块升级流程：
 
 1. `cd <path> && git fetch --tags && git checkout <tag-or-commit>`
-2. `git add <path>` — the change that matters is the gitlink in the parent repo
-3. Build macOS (`xcodebuild test -scheme BackendTests -destination 'platform=macOS'`) and Windows
-   (`dotnet build win/ImageOptim.sln`)
-4. `python3 scripts/check-toolchain.py` — validates `shared/toolchain.json` against both
-   implementations, so a new/renamed worker cannot silently drift between platforms
+2. `git add <path>` —— 真正生效的改动是父仓库中的 gitlink
+3. 构建 macOS（`xcodebuild test -scheme BackendTests -destination 'platform=macOS'`）与 Windows
+   （`dotnet build win/ImageOptim.sln`）
+4. `python3 scripts/check-toolchain.py` —— 校验 `shared/toolchain.json` 与双端实现是否一致，
+   防止新增或改名的 worker 在两端之间静默漂移
 
-### Prebuilt binaries (not in git)
+### 预编译二进制（不在 git 中）
 
-* **macOS `imageoptim/pngout`** — fetched by `imageoptim/Makefile` from a fixed URL and verified
-  against a pinned SHA-256 (`PNGOUT_SHA256`). Upstream only ever publishes "the current version"
-  under a stable filename, so the hash check is the only thing that catches a swapped payload.
-  When upgrading, print the new hash and update the variable in the same commit.
-* **Windows tools** — `win/tools/download-tools.ps1` downloads every tool and verifies a pinned
-  SHA-256 before extracting (`-UpdateLock` prints the new hashes for a deliberate upgrade).
-  `win/tools/fallback/` commits the same-version `.exe` files (verified against `FallbackSha256`)
-  as an offline fallback: if an upstream URL fails, the script copies the fallback binary into
-  `win/ImageOptim/Tools/` instead of leaving the tool missing.
-  * `pngcrush` — sourced from SourceForge's canonical file endpoint
-    (`downloads.sourceforge.net/project/pmt/pngcrush-executables/1.8.11/pngcrush_1_8_11_w64.exe`).
-    The previously used `pmt.sourceforge.io/pngcrush-1.8.13-win64.zip` never existed in that form
-    and returned 404 for years; 1.8.11 is the latest published win64 build and ships as a raw
-    `.exe` (not a zip). SHA-256 pinned in the script.
-  * `svgo` — **macOS-only**. Upstream never shipped a Windows executable (v3 releases only contain
-    `svgo.browser.js`, which needs Node.js), so the Windows side has no preference, worker or
-    download entry at all; SVG optimization there is covered by `svgcleaner`. The contract keeps
-    the `svgo` entry with `"platforms": ["macos"]`, and `scripts/check-toolchain.py` rejects
-    re-registering it in `win/ImageOptim/Toolchain.cs`.
+* **macOS `imageoptim/pngout`** —— 由 `imageoptim/Makefile` 从固定 URL 下载，并用锁定的
+  SHA-256（`PNGOUT_SHA256`）校验。上游始终只以固定文件名发布"当前版本"，
+  因此哈希校验是唯一能发现被替换文件的手段。
+  升级时请打印新的哈希，并在同一提交中更新该变量。
+* **Windows 工具** —— `win/tools/download-tools.ps1` 会下载每个工具，先校验锁定的 SHA-256 再解压，
+  然后对解压出的 `.exe` 校验 `ExeSha256`（`-UpdateLock` 会打印新哈希，用于有意的升级）。
+  `win/tools/fallback/` 提交了同版本的 `.exe` 文件（按 `ExeSha256` 校验）作为离线兜底：
+  若上游 URL 失败，脚本会把兜底二进制复制到 `win/ImageOptim/Tools/`，而不是让工具缺失。
+  该目录下已有的 `.exe` 只有在匹配 `ExeSha256` 时才会被复用，因此陈旧副本（如来自 CI 缓存）总会被替换。
+  * `pngcrush` —— 来源于 SourceForge 的规范文件端点
+    （`downloads.sourceforge.net/project/pmt/pngcrush-executables/1.8.11/pngcrush_1_8_11_w64.exe`）。
+    之前使用的 `pmt.sourceforge.io/pngcrush-1.8.13-win64.zip` 从未以该形式存在，
+    多年来一直返回 404；1.8.11 是最新发布的 win64 构建，以裸 `.exe`（非 zip）形式分发。
+    SHA-256 已锁定在脚本中。
+  * `svgo` —— **仅 macOS**。上游从未发布 Windows 可执行程序（v3 发布物只含
+    `svgo.browser.js`，需要 Node.js），因此 Windows 侧完全没有对应的偏好项、worker 与
+    下载条目；Windows 上 SVG 优化由 `svgcleaner` 覆盖。契约保留
+    `svgo` 条目并带 `"platforms": ["macos"]`，且 `scripts/check-toolchain.py` 会拒绝
+    在 `win/ImageOptim/Toolchain.cs` 中重新登记它。

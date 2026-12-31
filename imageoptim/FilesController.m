@@ -719,7 +719,8 @@ static NSArray<NSString *> *IMStatusObservedKeys(void) {
     }
 
     // 格式转换开启后：BMP/WebP 可以处理，PNG 即使所有无损工具都关掉也应允许加入（转成 JPEG 就是它的"优化"）
-    if ([defs boolForKey:@"ConvertToJpegEnabled"]) {
+    // 转 JPEG 是有损操作，关闭有损压缩时不执行
+    if ([defs boolForKey:@"ConvertToJpegEnabled"] && [defs boolForKey:@"LossyEnabled"]) {
         types |= PNG_ENABLED | BMP_ENABLED | WEBP_ENABLED;
     }
 

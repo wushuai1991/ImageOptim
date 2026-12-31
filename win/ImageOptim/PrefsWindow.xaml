@@ -270,7 +270,7 @@
                                 <CheckBox x:Name="ChkPngOut" Content="PNGOUT" Margin="0,4" IsChecked="{Binding PngOutEnabled}"
                                           ToolTip="无损 PNG 优化。优点：压缩率很高，尤其擅长小图/图标；缺点：单线程较慢，遇到异常 PNG 偶尔会失败。" />
                                 <CheckBox x:Name="ChkAdvPng" Content="AdvPNG" Margin="0,4" IsChecked="{Binding AdvPngEnabled}"
-                                          ToolTip="无损 PNG 重压缩。优点：速度快，适合在其它工具之后做二次压缩；缺点：压缩率提升有限，仅在开启「剥离 PNG 元数据」时参与。" />
+                                          ToolTip="无损 PNG 重压缩。优点：速度快，适合在其它工具之后做二次压缩；缺点：压缩率提升有限，且会丢掉元信息，因此默认保留元信息时不参与。" />
                                 <CheckBox x:Name="ChkZopfli" Content="Zopfli" Margin="0,4" IsChecked="{Binding ZopfliEnabled}"
                                           ToolTip="无损 PNG 优化（Zopfli 算法）。优点：压缩率属于最高一档；缺点：速度很慢，大图耗时明显增加。" />
                             </StackPanel>
@@ -280,15 +280,15 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,4">
                                     <TextBlock Text="工具选择模式：" VerticalAlignment="Center" />
-                                    <ComboBox x:Name="CmbJpegMode" Width="240" Margin="8,0,0,0"
+                                    <ComboBox x:Name="CmbJpegMode" Width="340" Margin="8,0,0,0"
                                               SelectedValuePath="Tag"
                                               SelectedValue="{Binding JpegToolMode, Mode=TwoWay}"
                                               SelectionChanged="CmbJpegMode_SelectionChanged">
                                         <ComboBoxItem Tag="Best" Content="混合最优（默认，多工具竞赛取最小）" />
-                                        <ComboBoxItem Tag="Jpegli" Content="仅使用 jpegli（首选）" />
+                                        <ComboBoxItem Tag="Jpegli" Content="仅使用 jpegli（首选，关闭有损时改用 MozJPEG）" />
                                         <ComboBoxItem Tag="MozJpeg" Content="仅使用 MozJPEG (jpegtran)" />
                                         <ComboBoxItem Tag="JpegOptim" Content="仅使用 jpegoptim" />
-                                        <ComboBoxItem Tag="Guetzli" Content="仅使用 Guetzli（极慢）" />
+                                        <ComboBoxItem Tag="Guetzli" Content="仅使用 Guetzli（极慢，关闭有损时改用 MozJPEG）" />
                                     </ComboBox>
                                 </StackPanel>
                                 <TextBlock Margin="0,4,0,8" Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
@@ -297,16 +297,16 @@
 
                                 <CheckBox x:Name="ChkJpegli" Content="jpegli（首选，libjxl 现代 JPEG 编码器）" Margin="0,4" IsChecked="{Binding JpegliEnabled}"
                                           ToolTipService.ShowOnDisabled="True"
-                                          ToolTip="现代 JPEG 重编码器（Windows 专有）。优点：同等观感下压缩率最好，速度较快；缺点：会重编码像素（视觉近无损但非严格无损），不能剥离元数据（依赖 jpegtran 兜底）。" />
+                                          ToolTip="现代 JPEG 有损编码器（Windows 专有）。优点：同等观感下压缩率最好，速度较快；缺点：会重编码像素，关闭有损压缩时不参与。" />
                                 <CheckBox x:Name="ChkJpegTran" Content="MozJPEG (jpegtran)（次选）" Margin="0,4" IsChecked="{Binding JpegTranEnabled}"
                                           ToolTipService.ShowOnDisabled="True"
-                                          ToolTip="无损 JPEG 优化。优点：完全不改画质，速度快，默认剥离元数据；缺点：压缩幅度有限（通常几个百分点）。会同时尝试 baseline 与 progressive，取更小者。" />
+                                          ToolTip="无损 JPEG 优化。优点：完全不改画质，速度快，保留元信息；缺点：压缩幅度有限（通常几个百分点）。会同时尝试 baseline 与 progressive，取更小者。" />
                                 <CheckBox x:Name="ChkJpegOptim" Content="JpegOptim" Margin="0,4" IsChecked="{Binding JpegOptimEnabled}"
                                           ToolTipService.ShowOnDisabled="True"
-                                          ToolTip="JPEG 优化。优点：速度快，无损模式下做基础优化并可剥离元数据，开启有损时可按 JPEG 质量重压缩；缺点：无损压缩率一般，有损效果取决于质量滑块。" />
+                                          ToolTip="JPEG 优化。优点：速度快，无损模式下做基础优化，开启有损时可按 JPEG 质量重压缩；缺点：无损压缩率一般，有损效果取决于质量滑块。" />
                                 <CheckBox x:Name="ChkGuetzli" Content="Guetzli（极慢）" Margin="0,4" IsChecked="{Binding GuetzliEnabled}"
                                           ToolTipService.ShowOnDisabled="True"
-                                          ToolTip="有损 JPEG 重编码。优点：高观感质量下压缩率很突出，并会剥离元数据；缺点：极慢且耗内存，单张可耗时数分钟，只适合少量重点图片。默认关闭。" />
+                                          ToolTip="有损 JPEG 重编码。优点：高观感质量下压缩率很突出；缺点：极慢且耗内存，单张可耗时数分钟，只适合少量重点图片。默认关闭，关闭有损压缩时不参与。" />
                             </StackPanel>
                         </GroupBox>
 
@@ -315,7 +315,7 @@
                                 <CheckBox x:Name="ChkGifsicle" Content="Gifsicle" Margin="0,4" IsChecked="{Binding GifsicleEnabled}"
                                           ToolTip="GIF 优化。优点：无损优化 GIF 与动画帧，开启有损时可按 GIF 质量减少颜色数；缺点：对已经优化过的 GIF 提升有限。" />
                                 <CheckBox x:Name="ChkSvgcleaner" Content="Svgcleaner" Margin="0,4" IsChecked="{Binding SvgcleanerEnabled}"
-                                          ToolTip="SVG 清理。优点：速度快，去除冗余与缩短路径；缺点：精度裁剪在复杂 SVG 上可能轻微改变渲染细节，建议保留备份。" />
+                                          ToolTip="SVG 清理。优点：速度快，去除冗余与缩短路径；缺点：开启有损时会裁剪数值精度，复杂 SVG 可能轻微改变渲染细节；关闭有损时只做结构清理。" />
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>
@@ -368,7 +368,7 @@
                         </StackPanel>
                     </GroupBox>
 
-                    <GroupBox Header="格式转换（PNG/BMP/WebP → JPEG）" Padding="10" Margin="0,0,0,10">
+                    <GroupBox Header="格式转换（PNG/BMP/WebP → JPEG，需启用有损压缩）" Padding="10" Margin="0,0,0,10">
                         <StackPanel>
                             <CheckBox x:Name="ChkConvertJpeg" Content="转换后另存为同名 .jpg（质量沿用 JPEG 质量）" Margin="0,4"
                                       IsChecked="{Binding ConvertToJpegEnabled}" />

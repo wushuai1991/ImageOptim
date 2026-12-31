@@ -28,7 +28,12 @@ public sealed class Preferences
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ImageOptim");
     private static readonly string PrefsPath = System.IO.Path.Combine(PrefsDir, "prefs.json");
 
-    // 有损压缩总开关（默认开启）
+    private const int CurrentSettingsVersion = 1;
+
+    /// <summary>设置文件的版本；旧文件没有该字段，读出来是 0。</summary>
+    public int SettingsVersion { get; set; }
+
+    // 有损压缩总开关（默认开启）。关闭后只会使用无损工具，格式转换也不执行
     public bool LossyEnabled { get; set; } = true;
     public int JpegOptimMaxQuality { get; set; } = 80;
     public int PngMinQuality { get; set; } = 80;
@@ -44,12 +49,14 @@ public sealed class Preferences
 
     public bool JpegliEnabled { get; set; } = true;
     public bool JpegOptimEnabled { get; set; } = true;
-    public bool JpegTranStripAll { get; set; } = true;
+    /// <summary>剥离 JPEG 元信息（EXIF、拍摄方向、色彩配置等），默认保留。</summary>
+    public bool JpegTranStripAll { get; set; } = false;
     public bool JpegTranEnabled { get; set; } = true;
     public bool OptiPngEnabled { get; set; } = true;
     public bool PngCrush2Enabled { get; set; } = false;
     public bool PngOutEnabled { get; set; } = true;
-    public bool PngOutRemoveChunks { get; set; } = true;
+    /// <summary>剥离 PNG 元信息，默认保留。</summary>
+    public bool PngOutRemoveChunks { get; set; } = false;
     public bool ZopfliEnabled { get; set; } = true;
     public bool GifsicleEnabled { get; set; } = true;
     // svgo 是 macOS 专有工具：上游从未提供 Windows 单文件 exe（release 资产只有
@@ -109,7 +116,10 @@ public sealed class Preferences
                 var json = File.ReadAllText(PrefsPath);
                 var prefs = JsonSerializer.Deserialize<Preferences>(json, JsonOpts);
                 if (prefs != null)
+                {
+                    prefs.Migrate();
                     return prefs;
+                }
             }
         }
         catch (Exception ex)
@@ -117,7 +127,21 @@ public sealed class Preferences
             // 读取失败会静默回退到默认值，用户看到的是"设置全丢了"，必须留痕
             Log.Warn($"读取设置失败 {PrefsPath}: {ex.Message}");
         }
-        return new Preferences();
+        return new Preferences { SettingsVersion = CurrentSettingsVersion };
+    }
+
+    /// <summary>
+    /// 版本 0 → 1：旧版默认剥离元信息并把默认值写进了设置文件，且界面上没有对应开关，
+    /// 所以文件里的 true 不代表用户的选择，统一改为保留。
+    /// </summary>
+    internal void Migrate()
+    {
+        if (SettingsVersion < 1)
+        {
+            JpegTranStripAll = false;
+            PngOutRemoveChunks = false;
+        }
+        SettingsVersion = CurrentSettingsVersion;
     }
 
     public void Save()
@@ -152,6 +176,7 @@ public sealed class Preferences
     /// <summary>把对话框确认后的副本写回原对象（属性较多，集中维护避免遗漏）。</summary>
     public void CopyFrom(Preferences other)
     {
+        SettingsVersion = other.SettingsVersion;
         LossyEnabled = other.LossyEnabled;
         JpegOptimMaxQuality = other.JpegOptimMaxQuality;
         PngMinQuality = other.PngMinQuality;
@@ -192,8 +217,10 @@ public sealed class Preferences
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // 开启格式转换后：BMP/WebP 可处理；PNG 即使无损工具全关也应允许加入（转 JPEG 就是它的"优化"）
-        if (ConvertToJpegEnabled) { result.Add("bmp"); result.Add("webp"); }
-        if (IsPngEnabled() || ConvertToJpegEnabled) { result.Add("png"); }
+        // 转 JPEG 是有损操作，关闭有损压缩时不执行
+        bool convertToJpeg = ConvertToJpegEnabled && LossyEnabled;
+        if (convertToJpeg) { result.Add("bmp"); result.Add("webp"); }
+        if (IsPngEnabled() || convertToJpeg) { result.Add("png"); }
         // JPEG 支持：非 Best 模式下总是启用；Best 模式下需至少一个 JPEG 工具开关为 true
         if (JpegToolMode != JpegToolMode.Best ||
             JpegliEnabled || JpegOptimEnabled || JpegTranEnabled || GuetzliEnabled)

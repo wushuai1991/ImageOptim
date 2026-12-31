@@ -9,7 +9,6 @@
 #import "Transformers.h"
 
 static const char *kGuetzliContext = "guetzli";
-static const char *kStripAllContext = "strip";
 
 @implementation PrefsController
 
@@ -22,7 +21,13 @@ static const char *kStripAllContext = "strip";
         [NSValueTransformer setValueTransformer:dc forName:@"DisabledColor"];
 
         [[NSUserDefaults standardUserDefaults] addObserver:self forKeyPath:@"GuetzliEnabled" options:0 context:(void *)kGuetzliContext];
-        [[NSUserDefaults standardUserDefaults] addObserver:self forKeyPath:@"JpegTranStripAll" options:0 context:(void *)kStripAllContext];
+
+        // 旧版启用 Guetzli 时会强制打开「剥离 JPEG 元信息」。现在 Guetzli 会保留元信息，撤销当时的强制设置
+        NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+        if ([defaults boolForKey:@"JpegTranStripAllSetByGuetzli"]) {
+            [defaults removeObjectForKey:@"JpegTranStripAll"];
+            [defaults removeObjectForKey:@"JpegTranStripAllSetByGuetzli"];
+        }
     }
     return self;
 }
@@ -39,18 +44,6 @@ static const char *kStripAllContext = "strip";
             if ([defaults integerForKey:@"JpegOptimMaxQuality"] < 85) {
                 [defaults setInteger:85 forKey:@"JpegOptimMaxQuality"];
             }
-            if (![defaults boolForKey:@"JpegTranStripAll"]) {
-                [defaults setBool:YES forKey:@"JpegTranStripAllSetByGuetzli"];
-                [defaults setBool:YES forKey:@"JpegTranStripAll"];
-            }
-        } else if ([defaults boolForKey:@"JpegTranStripAll"] && [defaults boolForKey:@"JpegTranStripAllSetByGuetzli"]) {
-            [defaults setBool:NO forKey:@"JpegTranStripAllSetByGuetzli"];
-            [defaults setBool:NO forKey:@"JpegTranStripAll"];
-        }
-    } else if (context == (void *)kStripAllContext) {
-        if ([defaults boolForKey:@"GuetzliEnabled"] && ![defaults boolForKey:@"JpegTranStripAll"]) {
-            [defaults setBool:NO forKey:@"JpegTranStripAllSetByGuetzli"];
-            [defaults setBool:NO forKey:@"GuetzliEnabled"];
         }
     }
 }

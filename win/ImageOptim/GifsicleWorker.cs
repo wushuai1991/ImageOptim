@@ -26,7 +26,7 @@ public sealed class GifsicleWorker : Worker
             "-o", tempPath,
             _interlace ? "--interlace" : "--no-interlace",
             "-O3", "--careful",
-            "--no-comments", "--no-names", "--same-delay", "--same-loopcount", "--no-warnings",
+            "--same-delay", "--same-loopcount", "--no-warnings",
         };
 
         bool isLossy = _quality < 100;

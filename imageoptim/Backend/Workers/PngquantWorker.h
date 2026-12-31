@@ -4,9 +4,10 @@
 
 @interface PngquantWorker : CommandWorker {
     NSUInteger minQuality, speed;
+    BOOL strip;
 }
 
-- (id)initWithLevel:(NSInteger)level minQuality:(NSUInteger)aMinQ file:(Job *)f;
+- (id)initWithLevel:(NSInteger)level minQuality:(NSUInteger)aMinQ stripMetadata:(BOOL)aStrip file:(Job *)f;
 - (BOOL)makesNonOptimizingModifications;
 
 @end

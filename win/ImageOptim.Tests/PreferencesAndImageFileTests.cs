@@ -92,6 +92,39 @@ public sealed class PreferencesAndImageFileTests : IDisposable
     }
 
     [Fact]
+    public void Defaults_KeepMetadata()
+    {
+        var prefs = new Preferences();
+
+        Assert.False(prefs.JpegTranStripAll);
+        Assert.False(prefs.PngOutRemoveChunks);
+    }
+
+    [Fact]
+    public void Migrate_ResetsOldStripDefaultsOnce_ThenRespectsUserChoice()
+    {
+        var prefs = new Preferences { JpegTranStripAll = true, PngOutRemoveChunks = true };
+        prefs.Migrate();
+        Assert.False(prefs.JpegTranStripAll);
+        Assert.False(prefs.PngOutRemoveChunks);
+
+        prefs.JpegTranStripAll = true;
+        prefs.Migrate();
+        Assert.True(prefs.JpegTranStripAll);
+    }
+
+    [Fact]
+    public void EnabledExtensions_ConversionRequiresLossy()
+    {
+        var prefs = new Preferences { ConvertToJpegEnabled = true, LossyEnabled = false };
+        Assert.DoesNotContain("bmp", prefs.EnabledExtensions());
+        Assert.DoesNotContain("webp", prefs.EnabledExtensions());
+
+        prefs.LossyEnabled = true;
+        Assert.Contains("bmp", prefs.EnabledExtensions());
+    }
+
+    [Fact]
     public void StatusContribution_ApplyAddsSubtracts_AndMarksMaxDirty()
     {
         var totals = new StatusTotals();

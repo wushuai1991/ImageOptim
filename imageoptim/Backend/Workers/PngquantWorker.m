@@ -2,20 +2,22 @@
 #import "PngquantWorker.h"
 #import "../Job.h"
 #import "../TempFile.h"
+#import "../ImageMetadata.h"
 #import "../../log.h"
 
 @implementation PngquantWorker
 
-- (id)initWithLevel:(NSInteger)level minQuality:(NSUInteger)aMinQ file:(Job *)f {
+- (id)initWithLevel:(NSInteger)level minQuality:(NSUInteger)aMinQ stripMetadata:(BOOL)aStrip file:(Job *)f {
     if (self = [super initWithFile:f]) {
         minQuality = aMinQ;
+        strip = aStrip;
         speed = MIN(3, 7 - level);
     }
     return self;
 }
 
 - (NSInteger)settingsIdentifier {
-    return minQuality;
+    return minQuality * 2 + strip;
 }
 
 -(BOOL)optimizeFile:(File *)file toTempPath:(NSURL *)temp {
@@ -67,6 +69,11 @@
         IODebug(@"pngquant skipped image due to poor compression");
     } else if (status) {
         IODebug(@"pngquant error %d", status);
+        return NO;
+    }
+
+    // pngquant 不输出 EXIF / 文本等信息，从输入补回（98/99 且没有产物时文件为空）
+    if (!strip && [File byteSize:temp] > 0 && ![ImageMetadata copyFromURL:file.path toPNG:temp]) {
         return NO;
     }
 

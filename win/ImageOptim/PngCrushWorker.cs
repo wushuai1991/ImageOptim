@@ -7,14 +7,16 @@ public sealed class PngCrushWorker : Worker
 {
     private readonly bool _strip;
     private readonly bool _brute;
+    private readonly bool _lossy;
 
     public PngCrushWorker(Job job, int level, Preferences prefs) : base(job)
     {
         _strip = prefs.PngOutRemoveChunks;
         _brute = level >= 6;
+        _lossy = prefs.LossyEnabled;
     }
 
-    public override int SettingsIdentifier => (_strip ? 1 : 0) + (_brute ? 2 : 0);
+    public override int SettingsIdentifier => (_strip ? 1 : 0) + (_brute ? 2 : 0) + (_lossy ? 4 : 0);
 
     public override bool MakesNonOptimizingModifications => _strip;
 
@@ -23,7 +25,10 @@ public sealed class PngCrushWorker : Worker
         var exe = FindExecutable("pngcrush");
         if (exe == null) return false;
 
-        var args = new List<string> { "-nofilecheck", "-bail", "-blacken", "-reduce", "-cc" };
+        var args = new List<string> { "-nofilecheck", "-bail", "-reduce", "-cc" };
+        // -blacken 会改写全透明像素的颜色值，严格说不是无损
+        if (_lossy)
+            args.Add("-blacken");
         if (_strip)
         {
             args.Insert(0, "-rem");

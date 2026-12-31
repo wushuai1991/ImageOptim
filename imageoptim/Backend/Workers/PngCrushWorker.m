@@ -13,16 +13,22 @@
     if ((self = [super initWithFile:aFile])) {
         strip = [defaults boolForKey:@"PngOutRemoveChunks"];
         brute = level >= 6;
+        lossy = [defaults boolForKey:@"LossyEnabled"];
     }
     return self;
 }
 
 - (NSInteger)settingsIdentifier {
-    return (strip ? 1 : 0) + (brute ? 2 : 0);
+    return (strip ? 1 : 0) + (brute ? 2 : 0) + (lossy ? 4 : 0);
 }
 
 - (BOOL)optimizeFile:(File *)file toTempPath:(NSURL *)temp {
-    NSMutableArray *args = [NSMutableArray arrayWithObjects:@"-nofilecheck", @"-bail", @"-blacken", @"-reduce", @"-cc", @"--", file.path, temp.path, nil];
+    NSMutableArray *args = [NSMutableArray arrayWithObjects:@"-nofilecheck", @"-bail", @"-reduce", @"-cc", @"--", file.path, temp.path, nil];
+
+    if (lossy) {
+        // -blacken 会改写全透明像素的颜色值，严格说不是无损
+        [args insertObject:@"-blacken" atIndex:0];
+    }
 
     // Reusing PngOut config here
     if (strip) {

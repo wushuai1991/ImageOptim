@@ -52,15 +52,13 @@ jobs:
             -p:DownloadTools=false `
             --logger "console;verbosity=normal"
 
-      # 12 个工具的下载与解包每次都要几十秒；download-tools.ps1 对已存在的目标文件
-      # 直接 [Skip]，所以缓存命中时这一步等于空跑。key 跟着脚本走，改版本/改哈希即失效。
+      # 12 个工具的下载与解包每次都要几十秒，缓存命中时下一步只核对哈希。
+      # 不设 restore-keys：前缀匹配会恢复旧脚本对应的旧版工具，key 必须精确命中。
       - name: 缓存优化工具二进制
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: win/ImageOptim/Tools
           key: ${{ runner.os }}-tools-${{ hashFiles('win/tools/download-tools.ps1') }}
-          restore-keys: |
-            ${{ runner.os }}-tools-
 
       - name: 下载图片优化工具
         shell: powershell

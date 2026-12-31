@@ -49,12 +49,11 @@ public partial class PrefsWindow : Window
         if (int.TryParse(TxtAddThreshold.Text, out int threshold))
             _prefs.AddFilesThreshold = Math.Max(1, threshold);
 
-        // Guetzli 联动：启用时提高 JPEG 质量下限并强制剥离元数据
+        // Guetzli 联动：启用时提高 JPEG 质量下限
         if (_prefs.GuetzliEnabled)
         {
             if (_prefs.JpegOptimMaxQuality < 85)
                 _prefs.JpegOptimMaxQuality = 85;
-            _prefs.JpegTranStripAll = true;
         }
 
         // 「仅使用 Guetzli」模式下，上面的联动不会触发（它只看 GuetzliEnabled 勾选框），
@@ -64,7 +63,6 @@ public partial class PrefsWindow : Window
         if (_prefs.JpegToolMode == JpegToolMode.Guetzli && _prefs.JpegOptimMaxQuality < 85)
         {
             _prefs.JpegOptimMaxQuality = 85;
-            _prefs.JpegTranStripAll = true;
             MessageBox.Show(
                 this,
                 "已选择「仅使用 Guetzli」。Guetzli 要求 JPEG 质量不低于 80，\n已自动把 JPEG 质量提高到 85%。",

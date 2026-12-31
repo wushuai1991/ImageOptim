@@ -5,8 +5,8 @@
   "legend": {
     "when": "全部条件成立才加入该工具（AND）",
     "unless": "这些条件全部成立时跳过该工具（表达 else 分支）",
-    "pref": "Preferences 里的属性名；带 gt/lt/gte/lte 时做数值比较，否则当布尔用",
-    "flag.lossyEnabled": "有损压缩总开关",
+    "pref": "Preferences 里的属性名；带 gt/lt/gte/lte 时做数值比较，否则当布尔用（value: false 表示要求关闭）",
+    "flag.lossyEnabled": "有损压缩总开关。关闭时只允许无损工具：任何会重新编码像素的工具（pngquant/jpegli/guetzli/gifsicle_lossy/jpegconvert）都必须带这个条件",
     "flag.noLossyYet": "本文件尚未执行过有损工具（保证每种文件类型只跑一次有损）",
     "mode": "JpegToolMode 取值，用于 JPEG 单选模式",
     "setFlags": "加入该工具后置位的状态位",
@@ -33,27 +33,44 @@
       {
         "id": "pngquant",
         "name": "pngquant",
+        "note": "本类型所有 PNG 工具的 unless 含义相同：即将转成 JPEG 时直接从原图编码。先量化再编码 JPEG 既多损一次画质体积又更大，无损工具的产物也会被丢弃",
         "when": [
           { "flag": "lossyEnabled" },
           { "flag": "noLossyYet" },
           { "pref": "PngMinQuality", "gt": 30, "lt": 100 }
+        ],
+        "unless": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
         ],
         "setFlags": ["lossyConverted"]
       },
       {
         "id": "pngcrush",
         "name": "Pngcrush",
-        "when": [{ "pref": "PngCrush2Enabled" }]
+        "when": [{ "pref": "PngCrush2Enabled" }],
+        "unless": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
+        ]
       },
       {
         "id": "oxipng",
         "name": "OxiPNG",
-        "when": [{ "pref": "OptiPngEnabled" }]
+        "when": [{ "pref": "OptiPngEnabled" }],
+        "unless": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
+        ]
       },
       {
         "id": "pngout",
         "name": "PNGOUT",
-        "when": [{ "pref": "PngOutEnabled" }]
+        "when": [{ "pref": "PngOutEnabled" }],
+        "unless": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
+        ]
       },
       {
         "id": "advpng",
@@ -61,17 +78,28 @@
         "when": [
           { "pref": "AdvPngEnabled" },
           { "pref": "PngOutRemoveChunks" }
+        ],
+        "unless": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
         ]
       },
       {
         "id": "zopfli",
         "name": "Zopfli",
-        "when": [{ "pref": "ZopfliEnabled" }]
+        "when": [{ "pref": "ZopfliEnabled" }],
+        "unless": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
+        ]
       },
       {
         "id": "jpegconvert",
         "name": "PNG→JPEG",
-        "when": [{ "pref": "ConvertToJpegEnabled" }]
+        "when": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
+        ]
       }
     ],
     "jpeg": [
@@ -80,7 +108,10 @@
         "name": "jpegli",
         "platforms": ["windows"],
         "note": "macOS 侧没有 jpegli（需额外打 libjxl 二进制），契约登记为 Windows 专有",
-        "when": [{ "mode": "Jpegli" }]
+        "when": [
+          { "mode": "Jpegli" },
+          { "flag": "lossyEnabled" }
+        ]
       },
       {
         "id": "jpegtran",
@@ -94,6 +125,42 @@
         "when": [{ "mode": "MozJpeg" }]
       },
       {
+        "id": "jpegtran",
+        "name": "MozJPEG",
+        "note": "jpegli 只有有损模式；关闭有损时改用无损的 MozJPEG",
+        "when": [
+          { "mode": "Jpegli" },
+          { "pref": "LossyEnabled", "value": false }
+        ]
+      },
+      {
+        "id": "jpegtran_progressive",
+        "name": "MozJPEG progressive",
+        "note": "jpegli 只有有损模式；关闭有损时改用无损的 MozJPEG",
+        "when": [
+          { "mode": "Jpegli" },
+          { "pref": "LossyEnabled", "value": false }
+        ]
+      },
+      {
+        "id": "jpegtran",
+        "name": "MozJPEG",
+        "note": "Guetzli 只有有损模式；关闭有损时改用无损的 MozJPEG",
+        "when": [
+          { "mode": "Guetzli" },
+          { "pref": "LossyEnabled", "value": false }
+        ]
+      },
+      {
+        "id": "jpegtran_progressive",
+        "name": "MozJPEG progressive",
+        "note": "Guetzli 只有有损模式；关闭有损时改用无损的 MozJPEG",
+        "when": [
+          { "mode": "Guetzli" },
+          { "pref": "LossyEnabled", "value": false }
+        ]
+      },
+      {
         "id": "jpegoptim",
         "name": "JpegOptim",
         "when": [{ "mode": "JpegOptim" }]
@@ -103,6 +170,7 @@
         "name": "Guetzli",
         "when": [
           { "mode": "Guetzli" },
+          { "flag": "lossyEnabled" },
           { "pref": "JpegOptimMaxQuality", "gte": 80 }
         ],
         "setFlags": ["lossyConverted"]
@@ -113,6 +181,7 @@
         "when": [
           { "mode": "Best" },
           { "pref": "GuetzliEnabled" },
+          { "flag": "lossyEnabled" },
           { "flag": "noLossyYet" },
           { "pref": "JpegOptimMaxQuality", "gte": 80 }
         ],
@@ -125,7 +194,8 @@
         "note": "macOS 侧没有 jpegli（需额外打 libjxl 二进制），契约登记为 Windows 专有",
         "when": [
           { "mode": "Best" },
-          { "pref": "JpegliEnabled" }
+          { "pref": "JpegliEnabled" },
+          { "flag": "lossyEnabled" }
         ]
       },
       {
@@ -208,14 +278,20 @@
       {
         "id": "jpegconvert",
         "name": "BMP→JPEG",
-        "when": [{ "pref": "ConvertToJpegEnabled" }]
+        "when": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
+        ]
       }
     ],
     "webp": [
       {
         "id": "jpegconvert",
         "name": "WebP→JPEG",
-        "when": [{ "pref": "ConvertToJpegEnabled" }]
+        "when": [
+          { "flag": "lossyEnabled" },
+          { "pref": "ConvertToJpegEnabled" }
+        ]
       }
     ]
   }

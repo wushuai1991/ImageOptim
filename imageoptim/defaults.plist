@@ -17,7 +17,7 @@
 	<key>JpegToolMode</key>
 	<string>JpegOptim</string>
 	<key>JpegTranStripAll</key>
-	<true/>
+	<false/>
 	<key>JpegTranEnabled</key>
 	<true/>
 	<key>OptiPngEnabled</key>
@@ -27,7 +27,7 @@
 	<key>PngOutEnabled</key>
 	<true/>
 	<key>PngOutRemoveChunks</key>
-	<true/>
+	<false/>
 	<key>SvgcleanerEnabled</key>
 	<true/>
 	<key>ZopfliEnabled</key>

@@ -15,14 +15,16 @@ namespace ImageOptim;
 public sealed class JpegConvertWorker : Worker
 {
     private readonly int _quality;
+    private readonly bool _strip;
 
     public JpegConvertWorker(Job job, Preferences prefs) : base(job)
     {
         // 与 macOS 版一致：复用「JPEG 质量」设置，不额外引入一个质量参数
         _quality = Math.Clamp(prefs.JpegOptimMaxQuality, 1, 100);
+        _strip = prefs.JpegTranStripAll;
     }
 
-    public override int SettingsIdentifier => 9000 + _quality;
+    public override int SettingsIdentifier => 9000 + _quality * 2 + (_strip ? 1 : 0);
 
     /// <summary>转换不是幂等优化：不能因为产物体积与上次相同就跳过。</summary>
     public override bool IsIdempotent => false;
@@ -69,6 +71,9 @@ public sealed class JpegConvertWorker : Worker
         if (!File.Exists(tempPath) || new FileInfo(tempPath).Length == 0)
             return false;
 
+        if (!_strip)
+            ImageMetadata.CopyToJpeg(file.Path, tempPath, includeIcc: true);
+
         var toolName = file.Type switch
         {
             FileType.Bmp => "BMP→JPEG",
@@ -79,12 +84,16 @@ public sealed class JpegConvertWorker : Worker
         return Job.SetFileOptimized(tempPath, toolName, FileType.Jpeg, force: true);
     }
 
-    private static BitmapFrame? DecodeFrame(string path)
+    private BitmapFrame? DecodeFrame(string path)
     {
         try
         {
             using var stream = File.OpenRead(path);
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            // 保留元信息时会把原图的色彩配置一并写进 JPEG，像素必须维持原色彩空间
+            var options = BitmapCreateOptions.PreservePixelFormat;
+            if (!_strip)
+                options |= BitmapCreateOptions.IgnoreColorProfile;
+            var decoder = BitmapDecoder.Create(stream, options, BitmapCacheOption.OnLoad);
             return decoder.Frames.Count > 0 ? decoder.Frames[0] : null;
         }
         catch (Exception ex)

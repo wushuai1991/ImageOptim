@@ -14,6 +14,7 @@
 
 @interface GuetzliWorker : CommandWorker {
     NSInteger level;
+    BOOL strip;
     dispatch_queue_t queue;
 }
 

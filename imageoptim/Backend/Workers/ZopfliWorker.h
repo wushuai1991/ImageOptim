@@ -3,7 +3,7 @@
 
 @interface ZopfliWorker : CommandWorker {
     NSInteger iterations, timelimit;
-    BOOL strip, alternativeStrategy;
+    BOOL strip, lossy, alternativeStrategy;
 }
 
 - (instancetype)initWithLevel:(NSInteger)aLevel defaults:(NSUserDefaults *)defaults file:(Job *)aFile;

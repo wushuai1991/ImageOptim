@@ -88,8 +88,8 @@
         if (!strongTask.isRunning) {
             return;
         }
-        atomic_store(&timedOut, true);
-        IOWarn("PNGOUT exceeded %lds, interrupting pid %d", (long)timelimit, strongTask.processIdentifier);
+        atomic_store(&self->timedOut, true);
+        IOWarn("PNGOUT exceeded %lds, interrupting pid %d", (long)self->timelimit, strongTask.processIdentifier);
         @try {
             [strongTask interrupt];
         } @catch (NSException *e) {

@@ -3,17 +3,16 @@
 const SVGO = require('svgo');
 const fs = require('fs');
 
+// 元信息（注释、标题、描述、metadata、编辑器信息）不删，因此两个列表都不含对应插件。
+
+// 只做不影响渲染的结构清理；会裁剪数值精度的插件必须放进 lossy
 const defaults = [
     'cleanupAttrs',
-    'cleanupListOfValues',
-    'cleanupNumericValues',
     'convertColors',
     'convertStyleToAttrs',
     'minifyStyles',
     'moveGroupAttrsToElems',
-    'removeComments',
     'removeDoctype',
-    'removeEditorsNSData',
     'removeEmptyAttrs',
     'removeEmptyContainers',
     'removeEmptyText',
@@ -27,6 +26,8 @@ const lossy = [
     'addClassesToSVGElement',
     'cleanupEnableBackground',
     'cleanupIDs',
+    'cleanupListOfValues',
+    'cleanupNumericValues',
     'collapseGroups',
     'convertPathData',
     'convertShapeToPath',
@@ -34,14 +35,11 @@ const lossy = [
     'mergePaths',
     'moveElemsAttrsToGroup',
     'removeAttrs',
-    'removeDesc',
     'removeDimensions',
     'removeElementsByAttr',
     'removeHiddenElems',
-    'removeMetadata',
     'removeRasterImages',
     'removeStyleElement',
-    'removeTitle',
     'removeUnknownsAndDefaults',
     'removeUnusedNS',
     'removeUselessDefs',

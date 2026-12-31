@@ -7,14 +7,16 @@ public sealed class PngquantWorker : Worker
 {
     private readonly int _minQuality;
     private readonly int _speed;
+    private readonly bool _strip;
 
-    public PngquantWorker(Job job, int level, int minQuality) : base(job)
+    public PngquantWorker(Job job, int level, int minQuality, bool strip) : base(job)
     {
+        _strip = strip;
         _minQuality = minQuality;
         _speed = Math.Min(3, 7 - level);
     }
 
-    public override int SettingsIdentifier => _minQuality;
+    public override int SettingsIdentifier => _minQuality * 2 + (_strip ? 1 : 0);
 
     public override bool MakesNonOptimizingModifications => _minQuality < 100;
 
@@ -35,6 +37,10 @@ public sealed class PngquantWorker : Worker
         int code = RunProcess(exe, args);
         if (code != 0 && code != 98 && code != 99)
             return false;
+
+        // pngquant 不保证保留 EXIF / 文本等信息，缺少的从输入补回（98/99 时没有产物）
+        if (!_strip && File.Exists(tempPath))
+            ImageMetadata.CopyToPng(file.Path, tempPath);
 
         return Job.SetFileOptimized(tempPath, "pngquant");
     }

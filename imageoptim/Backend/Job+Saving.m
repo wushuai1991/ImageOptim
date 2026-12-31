@@ -68,12 +68,12 @@
                 }
                 NSError *rollbackError = nil;
                 if (!hiddenFileOverwritten) {
-                    if ([fm fileExistsAtPath:filePath.path]) {
-                        if (![fm replaceItemAtURL:filePath withItemAtURL:writeToURL backupItemName:nil options:0 resultingItemURL:nil error:&rollbackError]) {
-                            IOWarn("Rollback: can't restore original %@: %@", filePath.path, rollbackError);
+                    if ([fm fileExistsAtPath:self->filePath.path]) {
+                        if (![fm replaceItemAtURL:self->filePath withItemAtURL:writeToURL backupItemName:nil options:0 resultingItemURL:nil error:&rollbackError]) {
+                            IOWarn("Rollback: can't restore original %@: %@", self->filePath.path, rollbackError);
                         }
-                    } else if (![fm moveItemAtURL:writeToURL toURL:filePath error:&rollbackError]) {
-                        IOWarn("Rollback: can't move original back to %@: %@", filePath.path, rollbackError);
+                    } else if (![fm moveItemAtURL:writeToURL toURL:self->filePath error:&rollbackError]) {
+                        IOWarn("Rollback: can't move original back to %@: %@", self->filePath.path, rollbackError);
                     }
                 } else {
                     [fm removeItemAtURL:writeToURL error:nil];

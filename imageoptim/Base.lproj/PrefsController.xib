@@ -849,6 +849,11 @@
                                                         <bool key="NSRaisesForNotApplicableKeys" value="NO"/>
                                                     </dictionary>
                                                 </binding>
+                                                <binding destination="300" name="enabled" keyPath="values.LossyEnabled" id="cvJ-Bn-CnE">
+                                                    <dictionary key="options">
+                                                        <bool key="NSRaisesForNotApplicableKeys" value="NO"/>
+                                                    </dictionary>
+                                                </binding>
                                             </connections>
                                         </button>
                                         <button translatesAutoresizingMaskIntoConstraints="NO" id="cvJ-Chk-Rmv">

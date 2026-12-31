@@ -123,7 +123,7 @@ jobs:
             DEVELOPMENT_TEAM="" \
             build 2>&1 | tail -200
 
-      # BackendTests 是"应用托管型"测试包（TEST_HOST 指向 ImageOptim.app），
+      # BackendTests 是"应用托管型"测试包（TEST_HOST 指向 ImageOptimCustom.app），
       # 测试宿主必须能真正跑起来，所以这一步用 ad-hoc 签名（CODE_SIGN_IDENTITY="-"），
       # 而不是像上面两步那样完全关掉签名。
       - name: 运行 Backend 单元测试
@@ -183,11 +183,11 @@ jobs:
           PRODUCTS_DIR=$(xcodebuild -project imageoptim/ImageOptim.xcodeproj \
             -scheme ImageOptim -configuration Release -showBuildSettings 2>/dev/null \
             | awk -F' = ' '/^ *BUILT_PRODUCTS_DIR = /{print $2; exit}')
-          APP="${PRODUCTS_DIR:-}/ImageOptim.app"
+          APP="${PRODUCTS_DIR:-}/ImageOptimCustom.app"
           if [ ! -d "$APP" ]; then
-            APP=$(find imageoptim/build -maxdepth 4 -name "ImageOptim.app" -type d | head -1)
+            APP=$(find imageoptim/build -maxdepth 4 -name "ImageOptimCustom.app" -type d | head -1)
           fi
-          [ -d "$APP" ] || { echo "::error::找不到 ImageOptim.app"; exit 1; }
+          [ -d "$APP" ] || { echo "::error::找不到 ImageOptimCustom.app"; exit 1; }
           echo "APP=$APP" >> "$GITHUB_ENV"
 
           # CI 上没有 Developer ID 证书：用 ad-hoc 签名。arm64 上完全未签名的二进制
