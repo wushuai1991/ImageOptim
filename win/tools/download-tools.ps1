@@ -50,6 +50,7 @@ $tools = @(
         )
         IsZip = $true
         Sha256 = "304c300fa8ba7989f1b36da0298c7e887f9cedee0abf115290678a539e61d152"
+        FallbackSha256 = "14ee3f8a836e67043712370af6d46bb62270cb580c5e2b75115160c89065badd"
     },
     @{
         # pngquant.org only serves the current release under a fixed file name, so the
@@ -62,16 +63,18 @@ $tools = @(
         )
         IsZip = $true
         Sha256 = "bd0257aeeccfe446a4cd764927e26f8af6051796f28abed104307284107b120d"
+        FallbackSha256 = "7aadad6a50aa5c40cfcb20f9478c92f6030360a3424bc262ce383dc1e97fb86a"
     },
     @{
         # Upstream is a raw/main file; the Sha256 below is what pins it.
         Name = "zopflipng"
         File = "zopflipng.exe"
         Urls = @(
-            "https://github.com/imagemin/zopflipng-bin/raw/main/vendor/win32/x64/zopflipng.exe"
+            "https://github.com/imagemin/zopflipng-bin/raw/main/vendor/win32/zopflipng.exe"
         )
         IsZip = $false
-        Sha256 = "f9122c913b1ee21d9284428d535321893a8c78378ab32a62dfdba793ad65f7f8"
+        Sha256 = "bc5ae2d6fd8b1af54bd127a36fe21e02b3b768835ec61c9daac9170367f956df"
+        FallbackSha256 = "bc5ae2d6fd8b1af54bd127a36fe21e02b3b768835ec61c9daac9170367f956df"
     },
     @{
         Name = "jpegoptim"
@@ -81,6 +84,7 @@ $tools = @(
         )
         IsZip = $true
         Sha256 = "db2d8caee88f2665b772c4591cba223b8b729500b88266dc06d4bf79d28fe11a"
+        FallbackSha256 = "0a79681b56961ec2c5f45c4f9dff01a64e7274b4f3250c22cde5f09c0bb457f3"
     },
     @{
         # jpegli (preferred JPEG tool): extract cjpegli.exe from the official libjxl Windows static package
@@ -92,6 +96,7 @@ $tools = @(
         IsZip = $true
         ZipExeName = "cjpegli.exe"
         Sha256 = "8f53ebce91820c30c9fc9294f06380213c1e2e66b361718880580246b2be008e"
+        FallbackSha256 = "db564007b69b8f038eb4703fc72278c15a992aad9865fa59166735d6fd41b740"
     },
     @{
         # MozJPEG official Windows static jpegtran (secondary): extract static/Release/jpegtran-static.exe from mozjpeg-v4.0.3-win-x64.zip
@@ -103,6 +108,7 @@ $tools = @(
         IsZip = $true
         ZipExeName = "jpegtran-static.exe"
         Sha256 = "c8db69b2bbf9cff05447e60454b55317f719d9793b9100597bfcd4682836f7ee"
+        FallbackSha256 = "57f898924bdffd64c58a53081cf44c23e6cf2917df30d78c63532cc532a8d79b"
     },
     @{
         Name = "gifsicle"
@@ -112,6 +118,7 @@ $tools = @(
         )
         IsZip = $true
         Sha256 = "7e47dd0bfd5ee47f911464c57faeed89a8709a7625dd1c449b16579889539ee8"
+        FallbackSha256 = "6f60cc7f696ab4b861bf9e6fb5b4fd940b3cb6b9731e2ef04708334af95a7de4"
     },
     @{
         Name = "advpng"
@@ -121,6 +128,7 @@ $tools = @(
         )
         IsZip = $true
         Sha256 = "39478e2810d2e6fecea321d11a8e8aad678e9e52f83c684d85dcb70342607704"
+        FallbackSha256 = "7c23a32cfc7e8dc0687806f17cf17189c6b04ce1a302e50254c2d2ca1358be12"
     },
     @{
         Name = "guetzli"
@@ -130,6 +138,7 @@ $tools = @(
         )
         IsZip = $false
         Sha256 = "bbac41d606c96cc57a94c802e581591647d6e1cfc83a97522509edbd392faeca"
+        FallbackSha256 = "bbac41d606c96cc57a94c802e581591647d6e1cfc83a97522509edbd392faeca"
     },
     @{
         Name = "svgcleaner"
@@ -139,6 +148,7 @@ $tools = @(
         )
         IsZip = $true
         Sha256 = "97f2d832edbd7146261a01d0de3c64f7fdcb014fac384ec46597cb3fa9c77046"
+        FallbackSha256 = "5f0b5d64e7975275cd8649f4b29bd0526ba06961aef92aa9812e26443e454fe0"
     },
     @{
         # libwebp official Windows x64 package: extract bin/dwebp.exe.
@@ -153,6 +163,7 @@ $tools = @(
         IsZip = $true
         ZipExeName = "dwebp.exe"
         Sha256 = "0e77cfd844f9a25ee10c7bc4fef145a0a855e3be61f9ce0e1893c27a604dab81"
+        FallbackSha256 = "b2284d94400064fc0b54a8960f5cee57ed9bfac3ac794ceee776fdeaf1a52bab"
     },
     @{
         # pngcrush 1.8.13 never existed in the SourceForge files section (the old
@@ -169,6 +180,7 @@ $tools = @(
         )
         IsZip = $false
         Sha256 = "196f868188f2393dbea39d331402c7b0debc5192e30cd0185fd32c0739bfdb65"
+        FallbackSha256 = "196f868188f2393dbea39d331402c7b0debc5192e30cd0185fd32c0739bfdb65"
     }
 )
 # NOTE: svgo is intentionally absent. Upstream never shipped a Windows single-file
@@ -267,6 +279,25 @@ foreach ($tool in $tools) {
             }
         }
         if ($downloaded) { break }
+    }
+
+    if (-not $downloaded) {
+        # Offline fallback: win/tools/fallback/ commits the same-version exe files,
+        # verified against FallbackSha256, so dead upstream links do not break builds.
+        $fallback = Join-Path (Join-Path $PSScriptRoot "fallback") $tool.File
+        if (Test-Path $fallback) {
+            $actual = Get-Sha256 $fallback
+            $expected = if ($tool.ContainsKey('FallbackSha256')) { $tool.FallbackSha256 } else { "" }
+            if (-not [string]::IsNullOrEmpty($expected) -and $actual -eq $expected) {
+                Copy-Item -Path $fallback -Destination $target -Force
+                Write-Host "[Fallback] $($tool.Name) <- $fallback (sha256=$actual)"
+                $downloaded = $true
+            }
+            else {
+                Write-Warning "[Integrity] $($tool.Name) fallback SHA-256 mismatch. expected: $expected actual: $actual path: $fallback"
+                $integrityFailures += $tool.Name
+            }
+        }
     }
 
     if (-not $downloaded) {

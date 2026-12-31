@@ -106,6 +106,9 @@ Upgrade procedure for a submodule:
   When upgrading, print the new hash and update the variable in the same commit.
 * **Windows tools** — `win/tools/download-tools.ps1` downloads every tool and verifies a pinned
   SHA-256 before extracting (`-UpdateLock` prints the new hashes for a deliberate upgrade).
+  `win/tools/fallback/` commits the same-version `.exe` files (verified against `FallbackSha256`)
+  as an offline fallback: if an upstream URL fails, the script copies the fallback binary into
+  `win/ImageOptim/Tools/` instead of leaving the tool missing.
   * `pngcrush` — sourced from SourceForge's canonical file endpoint
     (`downloads.sourceforge.net/project/pmt/pngcrush-executables/1.8.11/pngcrush_1_8_11_w64.exe`).
     The previously used `pmt.sourceforge.io/pngcrush-1.8.13-win64.zip` never existed in that form
