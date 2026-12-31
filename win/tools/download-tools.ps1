@@ -170,8 +170,9 @@ $tools = @(
         # pmt.sourceforge.io/pngcrush-1.8.13-win64.zip URL 404'd). 1.8.11 is the latest
         # published win64 build and is distributed as a raw .exe, not a zip.
         # Verified 2026-11-30: 447488 bytes, PE32+ x86-64, SHA-256 pinned below.
-        # downloads.sourceforge.net is the canonical file endpoint (returns the binary,
-        # not an HTML interstitial); the fallback serves the identical bytes.
+        # downloads.sourceforge.net is the canonical file endpoint; the second URL serves
+        # the identical bytes. Both return an HTML page to browser-like User-Agents,
+        # see $userAgent below.
         Name = "pngcrush"
         File = "pngcrush.exe"
         Urls = @(
@@ -190,6 +191,24 @@ $tools = @(
 function Get-Sha256([string]$path) {
     return (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
+
+# True when the file starts with the magic bytes of a zip ("PK") or an exe ("MZ").
+function Test-BinaryMagic([string]$path, [bool]$isZip) {
+    $stream = [System.IO.File]::OpenRead($path)
+    try {
+        $b0 = $stream.ReadByte()
+        $b1 = $stream.ReadByte()
+    }
+    finally {
+        $stream.Dispose()
+    }
+    if ($isZip) { return ($b0 -eq 0x50 -and $b1 -eq 0x4B) }
+    return ($b0 -eq 0x4D -and $b1 -eq 0x5A)
+}
+
+# Invoke-WebRequest defaults to a "Mozilla/5.0 ..." User-Agent, and SourceForge answers
+# browsers with an HTML download page instead of the file. Use a non-browser one.
+$userAgent = "ImageOptim-download-tools/1.0"
 
 $integrityFailures = @()
 
@@ -216,7 +235,13 @@ foreach ($tool in $tools) {
                 else {
                     Write-Host "[Download] $($tool.Name) <- $url"
                 }
-                Invoke-WebRequest -Uri $url -OutFile $tmpZip -UseBasicParsing -TimeoutSec 300
+                Invoke-WebRequest -Uri $url -OutFile $tmpZip -UseBasicParsing -TimeoutSec 300 -UserAgent $userAgent
+
+                # An HTML/error page served with HTTP 200 is a failed download, not a tampered
+                # artifact: throw so it goes through retry -> next URL -> offline fallback.
+                if (-not (Test-BinaryMagic $tmpZip $tool.IsZip)) {
+                    throw "response is not a valid $(if ($tool.IsZip) { 'zip' } else { 'exe' }) file (probably an HTML page)"
+                }
 
                 # ---- Integrity check: verify the hash before extracting ----
                 $actual = Get-Sha256 $tmpZip
