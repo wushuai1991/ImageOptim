@@ -160,12 +160,9 @@ jobs:
           prerelease: false
 
       # 发布成功后再清理：顺序反了的话，新 release 可能在裁剪时还没创建，导致多留一个。
-      #
-      # 只删**本平台自己的附件**，不删整条 release。原因：双端共用同一条 v* release
-      # （同一 tag 下同时挂 ImageOptim-win-x64.zip 与 ImageOptim-macos-<arch>.dmg），
-      # 删整条会把 macOS 的 dmg 一起带走；两个 job 并发操作同一 release 时，
-      # 删除和上传还可能互相撞车。release 与 git tag 一律保留（可回滚/可追溯）。
-      - name: 清理旧 Release 里的 Windows 附件（保留最新 2 个）
+      # 双端共用同一条 v* release；两条 workflow 都会在 tag 上跑这一步。删除旧 release 是幂等的：
+      # 另一个 job 并发删到同一条时按 404 忽略。只保留最近 2 个 v* 版本（整条 release + git tag）。
+      - name: 清理旧 Release（保留最新 2 个版本）
         if: startsWith(github.ref, 'refs/tags/')
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
@@ -173,7 +170,6 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const keep = 2;
-            const ownAsset = /^ImageOptim-win-/;
 
             const releases = await github.paginate(github.rest.repos.listReleases, {
               owner, repo, per_page: 100
@@ -185,19 +181,24 @@ jobs:
 
             let removed = 0;
             for (const release of ours.slice(keep)) {
-              for (const asset of release.assets || []) {
-                if (!ownAsset.test(asset.name)) {
-                  console.log(`跳过 ${release.tag_name}/${asset.name}（不是 Windows 产物）`);
-                  continue;
-                }
-                await github.rest.repos.deleteReleaseAsset({
-                  owner, repo, asset_id: asset.id
-                });
-                console.log(`Deleted asset ${release.tag_name}/${asset.name}`);
+              let deleted = false;
+              try {
+                await github.rest.repos.deleteRelease({ owner, repo, release_id: release.id });
+                deleted = true;
+              } catch (e) {
+                if (e.status !== 404) throw e;
+              }
+              try {
+                await github.rest.git.deleteRef({ owner, repo, ref: `tags/${release.tag_name}` });
+              } catch (e) {
+                if (e.status !== 404 && e.status !== 422) throw e;
+              }
+              if (deleted) {
+                console.log(`Deleted release ${release.tag_name} and its tag`);
                 removed++;
               }
             }
 
             console.log(
-              `v* releases: ${ours.length}, kept: ${Math.min(keep, ours.length)}, assets removed: ${removed}`
+              `v* releases: ${ours.length}, kept: ${Math.min(keep, ours.length)}, removed: ${removed}`
             );
