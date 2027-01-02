@@ -2,7 +2,7 @@
 #import "SharedPrefs.h"
 
 NSUserDefaults *IOSharedPrefs(void) {
-    return [[NSUserDefaults alloc] initWithSuiteName:@"59KZTZA4XR.net.pornel.ImageOptim"];
+    return [NSUserDefaults standardUserDefaults];
 }
 
 static void copyToDefs(const NSArray *__nonnull keys, const NSUserDefaults *__nonnull defs, NSUserDefaults *__nonnull shared) {
@@ -28,6 +28,9 @@ void IOSharedPrefsCopy(NSUserDefaults *__nonnull defs) {
     ];
 
     NSUserDefaults *shared = IOSharedPrefs();
+    if (shared == defs) {
+        return;
+    }
 
     copyToDefs(keys, defs, shared);
 

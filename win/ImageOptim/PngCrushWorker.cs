@@ -48,6 +48,10 @@ public sealed class PngCrushWorker : Worker
         if (!File.Exists(tempPath) || new FileInfo(tempPath).Length <= 70)
             return false;
 
+        // pngcrush 会丢掉 eXIf 等块，保留元信息时从输入补回
+        if (!_strip && !ImageMetadata.TryCopyToPng(file.Path, tempPath))
+            return false;
+
         return Job.SetFileOptimized(tempPath, "Pngcrush");
     }
 }

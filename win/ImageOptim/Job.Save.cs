@@ -15,7 +15,7 @@ public sealed partial class Job
         lock (_lock)
         {
             // 格式转换即使体积变大也要保存（换格式本身是目的）
-            needSave = IsOptimizedLocked() || IsConversionLocked();
+            needSave = IsOptimizedLocked() || IsConversionLocked() || _forcedOutput;
             if (!needSave)
             {
                 // 未产生更小结果：如果 _wipInput 是临时文件，需清理

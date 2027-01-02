@@ -57,11 +57,11 @@ dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj -c Release -p:DownloadT
 | 路径 | 上游 | 锁定提交 | `git submodule status` 报告的版本 |
 | --- | --- | --- | --- |
 | `Sparkle` | `ImageOptim/temporary-patch-Sparkle` | `18186c4` | `1.26.0-a1-53` |
-| `gifsicle/orig` | `pornel/giflossy` | `ad823b8` | `v1.88-90` |
+| `gifsicle/orig` | `kohler/gifsicle` | `5fdd5d9` | `v1.100` |
 | `guetzli/guetzli` | `google/guetzli` | `214f2bb` | `v1.0.1-76` |
 | `jpegoptim/src` | `tjko/jpegoptim` | `5ee8fac` | `RELEASE.1.4.4` |
 | `libjpeg/src` | `ImageOptim/mozjpeg-cocoa` | `260b65c` | `v4.1.5-2` |
-| `oxipng/oxipng` | `shssoichiro/oxipng` | `e1db84f` | `v9.0.0` |
+| `oxipng/oxipng` | `shssoichiro/oxipng` | `36f3ef8a` | `v10.2.1` |
 | `pngquant/src` | `pornel/pngquant` | `515575a` | `3.0.1-11` |
 | `svgcleaner/src` | `RazrFalcon/svgcleaner` | `575eac7` | `v0.4-351` |
 | `zopfli-png/zopfli` | `ImageOptim/zopfli` | `ba79a65` | `zopfli-1.0.0-135` |
@@ -72,10 +72,10 @@ dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj -c Release -p:DownloadT
 | --- | --- | --- |
 | `advpng/` | AdvanceCOMP | 1.15 |
 | `pngcrush/` | pngcrush | 1.8.10 |
-| `zlib/` | zlib（optipng fork） | 1.2.11-optipng |
-| `libpng/` | libpng（optipng fork） | 1.4.5-optipng |
+| `zlib/` | zlib | 1.3.2 |
+| `libpng/` | libpng | 1.6.54（关闭 MNG 与 ARM NEON，兼容 vendored pngcrush 1.8.10） |
 | `jpegtran/` | 仅构建工程 | 源码来自 `libjpeg/src` 子模块 |
-| `svgo/` | svgo 集成封装 | 封装 1.0.0，内置 `svgo` 1.3.2（`svgo/node_modules/svgo`） |
+| `svgo/` | svgo 集成封装 | 封装 1.0.0，内置 `svgo` 4.1.0（`svgo/node_modules/svgo`） |
 | `win/` | 本仓库 | Windows WPF 应用（非第三方） |
 
 更新内置副本时，请在同一提交中更新上表中的版本。
@@ -85,7 +85,7 @@ dotnet test win/ImageOptim.Tests/ImageOptim.Tests.csproj -c Release -p:DownloadT
 * **`Sparkle` 是 fork**（`temporary-patch-Sparkle`），在所需补丁尚未进入上游前使用。
   不要在未重新应用或上游化该补丁的情况下"升级到上游 Sparkle" —— 先查看
   `git -C Sparkle log --oneline`，并与对应的上游 tag 做 diff。
-* `gifsicle/orig` 是 **giflossy**，不是上游 gifsicle（支持有损 GIF）。
+* `gifsicle/orig` 已切回上游 **kohler/gifsicle** v1.100（上游已内置 `--lossy`，含 1.100 的堆越界写入修复）。
 * `libjpeg/src` 是 **mozjpeg-cocoa**，不是上游 mozjpeg。
 * `oxipng`、`pngquant` 与 `svgcleaner` 由 Xcode 构建规则调用 `cargo build` 构建，
   因此需要上文提到的 Rust。若缺少 `cargo`，这些目标内会报

@@ -52,13 +52,28 @@ internal static class ImageMetadata
             File.WriteAllBytes(jpegPath, merged);
     }
 
-    /// <summary>把原 PNG 的元信息写进 pngquant 产物。</summary>
+    /// <summary>把原 PNG 的元信息写进 pngquant / pngcrush 产物。</summary>
     public static void CopyToPng(string sourcePath, string pngPath)
     {
-        var png = File.ReadAllBytes(pngPath);
-        var merged = MergeIntoPng(File.ReadAllBytes(sourcePath), png);
-        if (!ReferenceEquals(merged, png))
-            File.WriteAllBytes(pngPath, merged);
+        TryCopyToPng(sourcePath, pngPath);
+    }
+
+    /// <summary>同上；读写失败返回 false，调用方不应采纳产物。</summary>
+    public static bool TryCopyToPng(string sourcePath, string pngPath)
+    {
+        try
+        {
+            var png = File.ReadAllBytes(pngPath);
+            var merged = MergeIntoPng(File.ReadAllBytes(sourcePath), png);
+            if (!ReferenceEquals(merged, png))
+                File.WriteAllBytes(pngPath, merged);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"补充 {pngPath} 的元信息失败: {ex.Message}");
+            return false;
+        }
     }
 
     // ---------------------------------------------------------------- JPEG
@@ -259,21 +274,50 @@ internal static class ImageMetadata
         if (target.Count == 0 || target[0].Type != "IHDR")
             return png;
 
-        var types = target.Select(c => c.Type).ToHashSet(StringComparer.Ordinal);
-        var missing = ReadPngChunks(source).Where(c =>
-            IsPortableChunk(c.Type) &&
-            (IsTextChunk(c.Type)
-                ? !target.Any(t => t.Type == c.Type && t.Data.AsSpan().SequenceEqual(c.Data))
-                : !types.Contains(c.Type))).ToList();
-        if (missing.Count == 0)
+        // 非文本的可安全复制块：源与产物不一致时以源为准（产物可能是编码器重写过的 eXIf 等）
+        var sourceChunks = ReadPngChunks(source).Where(c => IsPortableChunk(c.Type)).ToList();
+        var targetByType = target.GroupBy(c => c.Type).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+        var toInsert = new List<Chunk>();
+        var replaceTypes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var chunk in sourceChunks)
+        {
+            if (IsTextChunk(chunk.Type))
+            {
+                if (!target.Any(t => t.Type == chunk.Type && t.Data.AsSpan().SequenceEqual(chunk.Data)))
+                    toInsert.Add(chunk);
+                continue;
+            }
+            if (targetByType.TryGetValue(chunk.Type, out var existing))
+            {
+                if (existing.Count == 1 && existing[0].Data.AsSpan().SequenceEqual(chunk.Data))
+                    continue; // 已经一致
+                replaceTypes.Add(chunk.Type);
+            }
+            toInsert.Add(chunk);
+        }
+        if (toInsert.Count == 0 && replaceTypes.Count == 0)
             return png;
 
-        using var ms = new MemoryStream(png.Length + missing.Sum(c => c.Data.Length + 12));
-        const int headerEnd = 8 + 12 + 13; // 签名 + IHDR
-        ms.Write(png, 0, headerEnd);
-        foreach (var chunk in missing)
-            WritePngChunk(ms, chunk);
-        ms.Write(png, headerEnd, png.Length - headerEnd);
+        using var ms = new MemoryStream(png.Length + toInsert.Sum(c => c.Data.Length + 12));
+        ms.Write(png, 0, 8);
+        long pos = 8;
+        while (pos + 12 <= png.Length)
+        {
+            int length = (int)BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan((int)pos));
+            var type = Encoding.Latin1.GetString(png, (int)pos + 4, 4);
+            if (type == "IHDR")
+            {
+                ms.Write(png, (int)pos, 12 + length);
+                pos += 12 + length;
+                foreach (var chunk in toInsert)
+                    WritePngChunk(ms, chunk);
+                continue;
+            }
+            if (!replaceTypes.Contains(type))
+                ms.Write(png, (int)pos, 12 + length);
+            pos += 12 + length;
+        }
         return ms.ToArray();
     }
 

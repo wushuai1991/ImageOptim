@@ -354,36 +354,62 @@ static NSData *mergeIntoPng(NSData *source, NSData *png) {
         return nil;
     }
 
-    NSMutableData *inserted = [NSMutableData new];
+    NSMutableArray<IOMetadataBlock *> *toInsert = [NSMutableArray new];
+    NSMutableSet<NSString *> *replaceTypes = [NSMutableSet new];
     for (IOMetadataBlock *chunk in readPngChunks(source)) {
         if (!isPortableChunk(chunk.type)) {
             continue;
         }
-        const BOOL isText = [@[ @"tEXt", @"zTXt", @"iTXt" ] containsObject:chunk.type];
-        BOOL exists = NO;
-        for (IOMetadataBlock *existing in target) {
-            if ([existing.type isEqualToString:chunk.type] && (!isText || [existing.data isEqualToData:chunk.data])) {
-                exists = YES;
-                break;
+        BOOL isText = [@[ @"tEXt", @"zTXt", @"iTXt" ] containsObject:chunk.type];
+        NSMutableArray<IOMetadataBlock *> *existing = [NSMutableArray new];
+        for (IOMetadataBlock *candidate in target) {
+            if ([candidate.type isEqualToString:chunk.type]) {
+                [existing addObject:candidate];
             }
         }
-        if (exists) {
+        if (isText) {
+            BOOL same = NO;
+            for (IOMetadataBlock *candidate in existing) {
+                if ([candidate.data isEqualToData:chunk.data]) { same = YES; break; }
+            }
+            if (!same) [toInsert addObject:chunk];
             continue;
         }
-        NSMutableData *body = [[chunk.type dataUsingEncoding:NSISOLatin1StringEncoding] mutableCopy];
-        [body appendData:chunk.data];
-        appendBE32(inserted, (uint32_t)chunk.data.length);
-        [inserted appendData:body];
-        appendBE32(inserted, crc32Of(body));
+        if (existing.count == 1 && [existing.firstObject.data isEqualToData:chunk.data]) {
+            continue; // 已经一致
+        }
+        if (existing.count > 0) {
+            [replaceTypes addObject:chunk.type];
+        }
+        [toInsert addObject:chunk];
     }
-    if (!inserted.length) {
+    if (!toInsert.count && !replaceTypes.count) {
         return png;
     }
 
-    const NSUInteger headerEnd = sizeof(kPngSignature) + 12 + 13; // 签名 + IHDR
-    NSMutableData *out = [[png subdataWithRange:NSMakeRange(0, headerEnd)] mutableCopy];
-    [out appendData:inserted];
-    [out appendData:subdataFrom(png, headerEnd)];
+    NSMutableData *out = [[png subdataWithRange:NSMakeRange(0, sizeof(kPngSignature))] mutableCopy];
+    const uint8_t *bytes = png.bytes;
+    NSUInteger pos = sizeof(kPngSignature);
+    while (pos + 12 <= png.length) {
+        NSUInteger length = readBE32(bytes + pos);
+        NSString *type = [[NSString alloc] initWithBytes:bytes + pos + 4 length:4 encoding:NSISOLatin1StringEncoding];
+        if ([type isEqualToString:@"IHDR"]) {
+            [out appendBytes:bytes + pos length:12 + length];
+            pos += 12 + length;
+            for (IOMetadataBlock *chunk in toInsert) {
+                NSMutableData *body = [[chunk.type dataUsingEncoding:NSISOLatin1StringEncoding] mutableCopy];
+                [body appendData:chunk.data];
+                appendBE32(out, (uint32_t)chunk.data.length);
+                [out appendData:body];
+                appendBE32(out, crc32Of(body));
+            }
+            continue;
+        }
+        if (![replaceTypes containsObject:type]) {
+            [out appendBytes:bytes + pos length:12 + length];
+        }
+        pos += 12 + length;
+    }
     return out;
 }
 

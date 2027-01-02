@@ -170,3 +170,16 @@ TestResults/
 
 # JetBrains IDE
 .idea/
+# libpng 1.6 源码包解出的文件（仓库只跟踪 Makefile/config.h/xcodeproj）
+libpng/arm
+libpng/intel
+libpng/loongarch
+libpng/mips
+libpng/pnglibconf.h
+libpng/pnglibconf.h.prebuilt
+libpng/pngdebug.h
+libpng/pnginfo.h
+libpng/powerpc
+libpng/riscv
+libpng/pngstruct.h
+libpng/pnglibconf.h.in

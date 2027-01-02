@@ -162,6 +162,7 @@
         self.bestToolName = nil;
         [self didChangeValueForKey:@"byteSizeOriginal"];
         lossyConverted = NO;
+        forcedOutput = NO;
         [bestTools removeAllObjects];
     }
     [self setFileOptimized:initial];
@@ -192,8 +193,9 @@
                 (unsigned long)self.unoptimizedInput.byteSize, (unsigned long)newFile.byteSize,
                 newFile.path.path);
 
+        forcedOutput = YES;
         [self setFileOptimized:newFile];
-        // 转换是最后一步，直接用它作为"最佳工具"名字，避免体积变大时被 updateBestToolName 判为无收益
+        // 转换/缩放是最后一步，直接用它作为"最佳工具"名字，避免体积变大时被 updateBestToolName 判为无收益
         dispatch_async(dispatch_get_main_queue(), ^{
             [self setBestToolName:toolname];
         });

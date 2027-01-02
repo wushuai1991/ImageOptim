@@ -11,6 +11,9 @@
 		5A4553E41025E50700A69944 /* giffunc.c in Sources */ = {isa = PBXBuildFile; fileRef = 5A4553D21025E50700A69944 /* giffunc.c */; };
 		5A4553E81025E50700A69944 /* fmalloc.c in Sources */ = {isa = PBXBuildFile; fileRef = 5A4553D61025E50700A69944 /* fmalloc.c */; };
 		5A4553EB1025E50700A69944 /* support.c in Sources */ = {isa = PBXBuildFile; fileRef = 5A4553D91025E50700A69944 /* support.c */; };
+		AA1000000000000000000002 /* kcolor.c in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000002 /* kcolor.c */; };
+		AA1000000000000000000001 /* gifunopt.c in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000001 /* gifunopt.c */; };
+		AA1000000000000000000003 /* strerror.c in Sources */ = {isa = PBXBuildFile; fileRef = AA2000000000000000000003 /* strerror.c */; };
 		5A4553EC1025E50700A69944 /* merge.c in Sources */ = {isa = PBXBuildFile; fileRef = 5A4553DA1025E50700A69944 /* merge.c */; };
 		5A4553ED1025E50700A69944 /* optimize.c in Sources */ = {isa = PBXBuildFile; fileRef = 5A4553DB1025E50700A69944 /* optimize.c */; };
 		5A4553EF1025E50700A69944 /* gifwrite.c in Sources */ = {isa = PBXBuildFile; fileRef = 5A4553DD1025E50700A69944 /* gifwrite.c */; };
@@ -37,6 +40,9 @@
 		5A4553D21025E50700A69944 /* giffunc.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = giffunc.c; path = gifsicle/src/giffunc.c; sourceTree = "<group>"; };
 		5A4553D61025E50700A69944 /* fmalloc.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = fmalloc.c; path = gifsicle/src/fmalloc.c; sourceTree = "<group>"; };
 		5A4553D91025E50700A69944 /* support.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = support.c; path = gifsicle/src/support.c; sourceTree = "<group>"; };
+		AA2000000000000000000002 /* kcolor.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = kcolor.c; path = gifsicle/src/kcolor.c; sourceTree = "<group>"; };
+		AA2000000000000000000001 /* gifunopt.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = gifunopt.c; path = gifsicle/src/gifunopt.c; sourceTree = "<group>"; };
+		AA2000000000000000000003 /* strerror.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = strerror.c; path = gifsicle/src/strerror.c; sourceTree = "<group>"; };
 		5A4553DA1025E50700A69944 /* merge.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = merge.c; path = gifsicle/src/merge.c; sourceTree = "<group>"; };
 		5A4553DB1025E50700A69944 /* optimize.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; name = optimize.c; path = gifsicle/src/optimize.c; sourceTree = "<group>"; };
 		5A4553DD1025E50700A69944 /* gifwrite.c */ = {isa = PBXFileReference; fileEncoding = 4; indentWidth = 2; lastKnownFileType = sourcecode.c.c; name = gifwrite.c; path = gifsicle/src/gifwrite.c; sourceTree = "<group>"; };
@@ -82,6 +88,9 @@
 				5A4553DA1025E50700A69944 /* merge.c */,
 				5A4553DB1025E50700A69944 /* optimize.c */,
 				5A4553D91025E50700A69944 /* support.c */,
+				AA2000000000000000000002 /* kcolor.c */,
+				AA2000000000000000000001 /* gifunopt.c */,
+				AA2000000000000000000003 /* strerror.c */,
 				5A4553DE1025E50700A69944 /* xform.c */,
 			);
 			name = Source;
@@ -177,6 +186,9 @@
 				5A4553EC1025E50700A69944 /* merge.c in Sources */,
 				5A4553ED1025E50700A69944 /* optimize.c in Sources */,
 				5A4553EB1025E50700A69944 /* support.c in Sources */,
+				AA1000000000000000000002 /* kcolor.c in Sources */,
+				AA1000000000000000000001 /* gifunopt.c in Sources */,
+				AA1000000000000000000003 /* strerror.c in Sources */,
 				5A4554AC1025E97100A69944 /* xform.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

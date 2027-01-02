@@ -22,6 +22,11 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- 格式转换的像素级编解码：替代 WPF RenderTargetBitmap 的逻辑单位绘制（DPI≠96 时会裁图） -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+  </ItemGroup>
+
   <!-- 双端工具链契约（以 Windows 为基准），运行时从程序集资源读取 -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\shared\toolchain.json" LogicalName="toolchain.json" />

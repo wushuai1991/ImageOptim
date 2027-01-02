@@ -24,6 +24,7 @@
 #import "Workers/SvgcleanerWorker.h"
 #import "Workers/GuetzliWorker.h"
 #import "Workers/JpegConvertWorker.h"
+#import "Workers/ResizeWorker.h"
 #import "log.h"
 #include <CommonCrypto/CommonDigest.h>
 #include <stdatomic.h>
@@ -103,7 +104,32 @@ static BOOL IOContractConditionsMatch(NSArray *conditions, NSUserDefaults *defs,
     return YES;
 }
 
+static NSArray<NSString *> *GifResizeArgumentsFromDefaults(NSUserDefaults *defs) {
+    NSString *mode = [defs stringForKey:@"ResizeMode"] ?: @"Percent";
+    NSInteger percent = MAX(1, [defs integerForKey:@"ResizePercent"]);
+    NSInteger longEdge = MAX(1, [defs integerForKey:@"ResizeLongEdge"]);
+    NSInteger width = MAX(1, [defs integerForKey:@"ResizeWidth"]);
+    NSInteger height = MAX(1, [defs integerForKey:@"ResizeHeight"]);
+    BOOL noUpscale = [defs boolForKey:@"ResizeNoUpscale"];
+    if ([mode isEqualToString:@"Percent"]) {
+        if (noUpscale && percent > 100) percent = 100;
+        if (percent != 100) return @[ @"--scale", [NSString stringWithFormat:@"%.4f", (double)percent / 100.0] ];
+    } else if ([mode isEqualToString:@"LongEdge"]) {
+        return @[ @"--resize-fit", [NSString stringWithFormat:@"%ldx%ld", (long)longEdge, (long)longEdge] ];
+    } else if ([mode isEqualToString:@"Width"]) {
+        return @[ @"--resize-width", [NSString stringWithFormat:@"%ld", (long)width] ];
+    } else if ([mode isEqualToString:@"Height"]) {
+        return @[ @"--resize-height", [NSString stringWithFormat:@"%ld", (long)height] ];
+    } else if ([mode isEqualToString:@"Box"]) {
+        return @[ @"--resize-fit", [NSString stringWithFormat:@"%ldx%ld", (long)width, (long)height] ];
+    }
+    return @[];
+}
+
 static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, NSInteger level, BOOL lossyEnabled, BOOL hasBeenRunBefore, dispatch_queue_t serialQueue, Job *job) {
+    if ([toolId isEqualToString:@"resize"]) {
+        return [[ResizeWorker alloc] initWithDefaults:defs file:job];
+    }
     if ([toolId isEqualToString:@"pngquant"]) {
         return [[PngquantWorker alloc] initWithLevel:level minQuality:(NSUInteger)MAX(0, [defs integerForKey:@"PngMinQuality"]) stripMetadata:[defs boolForKey:@"PngOutRemoveChunks"] file:job];
     }
@@ -152,7 +178,12 @@ static Worker *IOContractWorkerForTool(NSString *toolId, NSUserDefaults *defs, N
         return [[SvgcleanerWorker alloc] initWithLossy:lossyEnabled job:job];
     }
     if ([toolId isEqualToString:@"jpegconvert"]) {
-        return [[JpegConvertWorker alloc] initWithQuality:[defs integerForKey:@"JpegOptimMaxQuality"] stripMetadata:[defs boolForKey:@"JpegTranStripAll"] file:job];
+        return [[JpegConvertWorker alloc] initWithQuality:[defs integerForKey:@"JpegOptimMaxQuality"] stripMetadata:[defs boolForKey:@"JpegTranStripAll"] defaults:defs file:job];
+    }
+    if ([toolId isEqualToString:@"gifresize"]) {
+        GifsicleWorker *worker = [[GifsicleWorker alloc] initWithInterlace:NO quality:100 file:job];
+        worker.resizeArguments = GifResizeArgumentsFromDefaults(defs);
+        return worker;
     }
     // jpegli 为 Windows 专有（契约 platforms: ["windows"]），macOS 不会走到这里
     return nil;

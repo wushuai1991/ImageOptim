@@ -49,6 +49,20 @@ public partial class PrefsWindow : Window
         if (int.TryParse(TxtAddThreshold.Text, out int threshold))
             _prefs.AddFilesThreshold = Math.Max(1, threshold);
 
+        // 缩放的数值参数：非法输入回退默认范围，保证配置始终可用
+        if (int.TryParse(TxtResizePercent.Text, out int resizePercent))
+            _prefs.ResizePercent = Math.Clamp(resizePercent, 1, 1000);
+        if (int.TryParse(TxtResizeLongEdge.Text, out int resizeLongEdge))
+            _prefs.ResizeLongEdge = Math.Clamp(resizeLongEdge, 1, 65535);
+        if (int.TryParse(TxtResizeWidth.Text, out int resizeWidth))
+            _prefs.ResizeWidth = Math.Clamp(resizeWidth, 1, 65535);
+        if (int.TryParse(TxtResizeHeight.Text, out int resizeHeight))
+            _prefs.ResizeHeight = Math.Clamp(resizeHeight, 1, 65535);
+        if (int.TryParse(TxtResizeQuality.Text, out int resizeQuality))
+            _prefs.ResizeQuality = Math.Clamp(resizeQuality, 0, 100);
+        if (_prefs.ResizeFilter is not ("Mitchell" or "CatmullRom" or "Linear" or "Nearest"))
+            _prefs.ResizeFilter = "Mitchell";
+
         // Guetzli 联动：启用时提高 JPEG 质量下限
         if (_prefs.GuetzliEnabled)
         {

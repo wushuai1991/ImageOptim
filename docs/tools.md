@@ -8,6 +8,7 @@
 | --- | --- | --- | --- | --- | --- |
 | pngquant | PNG | 有损（量化调色板） | macOS / Windows | 是（质量 31–99 时触发） | 把 24/32 位 PNG 量化成 256 色，体积降幅大 |
 | PNG→JPEG | PNG | 有损格式转换 | macOS / Windows | 是 | 照片/截图类 PNG 转 JPEG，另存 .jpg |
+| 尺寸缩放（Resize） | PNG/JPEG/GIF（BMP/WebP 经转 JPEG） | 有损（重编码） | macOS / Windows | 否 | 按比例/长边/宽高/适配框缩放像素尺寸，默认按比例 80% |
 | OxiPNG | PNG | 无损 | macOS / Windows | 是 | 现代 Rust PNG 优化器，速度与压缩比平衡 |
 | Pngcrush | PNG | 无损 | macOS / Windows | 否 | 老牌穷举式 PNG 优化器，慢但稳 |
 | PNGOUT | PNG | 无损 | macOS / Windows | 是 | 压缩率强，带时间上限 |
@@ -24,6 +25,15 @@
 | BMP/WebP→JPEG | BMP / WebP | 有损格式转换 | macOS / Windows | 是 | BMP/WebP 唯一可用的处理路径 |
 
 > 有损总开关关闭（`LossyEnabled=false`）时，任何会重编码像素的工具（pngquant、jpegli、Guetzli、giflossy、格式转换）都不会运行；PNG 侧有损与转 JPEG 启用后，其余 PNG 无损工具会被跳过（避免先损失再编码）。
+
+## 像素尺寸缩放（Resize）
+
+- **触发**：`ResizeEnabled`（默认关闭）且启用有损压缩（`LossyEnabled`）；SVG 为矢量图不参与。
+- **模式**：`ResizeMode` = `Percent`（默认，`ResizePercent` 默认 80）、`LongEdge`（`ResizeLongEdge`）、`Width`（`ResizeWidth`）、`Height`（`ResizeHeight`）、`Box`（适配到 `ResizeWidth × ResizeHeight` 框内）；始终等比缩放。
+- **高级参数**：`ResizeNoUpscale`（默认 true，不放大）、`ResizeFilter`（`Mitchell` 默认 / `CatmullRom` / `Linear` / `Nearest`）、`ResizeQuality`（JPEG 编码质量，0 表示沿用 `JpegOptimMaxQuality`）。
+- **流程**：缩放是首个有损预处理（置位 `lossyConverted`），后续只跑无损工具，避免二次有损编码；同时开启「转 JPEG」时由转换工具一步完成缩放+转换。缩放结果即使字节没变小也会保存（强制采纳），可正常回退原图。
+- **元信息**：缩放后通过 `ImageMetadata` 补回原图 EXIF/XMP/ICC/文本等；`Width`/`Height` 按 EXIF 方向换算显示方向上的宽高。
+- **GIF**：由 gifsicle 自带 `--scale` / `--resize-fit` / `--resize-width` / `--resize-height` 完成。
 
 ## PNG
 
@@ -145,7 +155,7 @@ JPEG 工具通过「JPEG 工具模式」（`JpegToolMode`）选择：`Best`（�
 ### BMP→JPEG / WebP→JPEG
 
 - **触发**：`LossyEnabled` 且 `ConvertToJpegEnabled`；不满足时 BMP/WebP 会报错提示开启有损与转换。
-- **行为**：解码后经系统图像栈（macOS ImageIO / Windows WIC）编码为 JPEG，质量复用 `JpegOptimMaxQuality`，透明区域铺白底；Windows 缺 WebP 系统解码器时退回 `dwebp.exe` 解码；动画 WebP 直接跳过。
+- **行为**：解码后编码为 JPEG（macOS 经 ImageIO，Windows 经 SkiaSharp 按像素 1:1 输出，不受 DPI 影响），质量复用 `JpegOptimMaxQuality`，透明区域铺白底；Windows 缺 WebP 系统解码器时退回 `dwebp.exe` 解码；动画 WebP 直接跳过。
 - **优点**：BMP/WebP 没有可用的无损优化路径，转 JPEG 是唯一能显著减小体积的方式。
 - **缺点**：有损且换格式；依赖系统编解码器（Windows 可能需要 `dwebp` 兜底）；WebP 的 alpha/动画信息会丢失。
 

@@ -13,4 +13,5 @@
 }
 
 - (instancetype)initWithInterlace:(BOOL)yn quality:(NSUInteger)quality file:(Job *)aFile;
+@property (copy) NSArray<NSString *> *resizeArguments;
 @end

@@ -36,6 +36,24 @@
 	<true/>
 	<key>GifQuality</key>
 	<integer>80</integer>
+	<key>ResizeEnabled</key>
+	<false/>
+	<key>ResizeMode</key>
+	<string>Percent</string>
+	<key>ResizePercent</key>
+	<integer>80</integer>
+	<key>ResizeLongEdge</key>
+	<integer>1920</integer>
+	<key>ResizeWidth</key>
+	<integer>1920</integer>
+	<key>ResizeHeight</key>
+	<integer>1920</integer>
+	<key>ResizeNoUpscale</key>
+	<true/>
+	<key>ResizeFilter</key>
+	<string>Mitchell</string>
+	<key>ResizeQuality</key>
+	<integer>0</integer>
 	<key>ConvertToJpegEnabled</key>
 	<true/>
 	<key>ConvertToJpegRemoveOriginal</key>

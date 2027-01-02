@@ -51,11 +51,11 @@ $tools = @(
         Name = "oxipng"
         File = "oxipng.exe"
         Urls = @(
-            "https://github.com/oxipng/oxipng/releases/download/v9.1.4/oxipng-9.1.4-x86_64-pc-windows-msvc.zip"
+            "https://github.com/oxipng/oxipng/releases/download/v10.2.1/oxipng-10.2.1-x86_64-pc-windows-msvc.zip"
         )
         IsZip = $true
-        Sha256 = "304c300fa8ba7989f1b36da0298c7e887f9cedee0abf115290678a539e61d152"
-        ExeSha256 = "14ee3f8a836e67043712370af6d46bb62270cb580c5e2b75115160c89065badd"
+        Sha256 = "7e940f83ee46874b73f53031f96a15834cb70b220af27391fb06fe7b4dd798e1"
+        ExeSha256 = "35ae3980ab831af64f4aecc98f69b81bfa146fa750a61d17ebbb12520128cbc8"
     },
     @{
         # pngquant.org only serves the current release under a fixed file name, so the
@@ -119,11 +119,11 @@ $tools = @(
         Name = "gifsicle"
         File = "gifsicle.exe"
         Urls = @(
-            "https://eternallybored.org/misc/gifsicle/releases/gifsicle-1.95-win64.zip"
+            "https://eternallybored.org/misc/gifsicle/releases/gifsicle-1.97-win64.zip"
         )
         IsZip = $true
-        Sha256 = "7e47dd0bfd5ee47f911464c57faeed89a8709a7625dd1c449b16579889539ee8"
-        ExeSha256 = "6f60cc7f696ab4b861bf9e6fb5b4fd940b3cb6b9731e2ef04708334af95a7de4"
+        Sha256 = "bb3ad4e1521a3953152f406eaafabda153fb5986938405860a7e7f12a3d13227"
+        ExeSha256 = "061d368541f422f8169291f36145630590a36236bdd28d3eb184e34b0d0f423a"
     },
     @{
         Name = "advpng"

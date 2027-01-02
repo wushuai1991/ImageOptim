@@ -141,6 +141,57 @@ public sealed class ToolchainContractTests
     }
 
     [Fact]
+    public void Resize_OnlyRunsWithLossyEnabled_AndSuppressesOtherLossyTools()
+    {
+        var prefs = new Preferences { LossyEnabled = true, ResizeEnabled = true, ConvertToJpegEnabled = false, PngMinQuality = 31 };
+
+        var png = BuildIds(FileType.Png, prefs);
+        Assert.Contains(nameof(ResizeWorker), png);
+        Assert.DoesNotContain(nameof(PngquantWorker), png);
+        Assert.Contains(nameof(OxiPngWorker), png);
+
+        prefs.ConvertToJpegEnabled = true;
+        Assert.Equal(new[] { nameof(JpegConvertWorker) }, BuildIds(FileType.Png, prefs));
+
+        prefs.LossyEnabled = false;
+        Assert.DoesNotContain(nameof(ResizeWorker), BuildIds(FileType.Png, prefs));
+        Assert.DoesNotContain(nameof(ResizeWorker), BuildIds(FileType.Jpeg, prefs));
+        // 关闭有损时恢复为无损 gifsicle（含隔行变体）
+        var gif = BuildIds(FileType.Gif, prefs);
+        Assert.NotEmpty(gif);
+        Assert.All(gif, id => Assert.Equal(nameof(GifsicleWorker), id));
+    }
+
+    [Theory]
+    [InlineData(JpegToolMode.Best)]
+    [InlineData(JpegToolMode.Jpegli)]
+    [InlineData(JpegToolMode.MozJpeg)]
+    [InlineData(JpegToolMode.JpegOptim)]
+    [InlineData(JpegToolMode.Guetzli)]
+    public void Resize_JpegSuppressesOtherLossyWorkers(JpegToolMode mode)
+    {
+        var prefs = new Preferences
+        {
+            LossyEnabled = true, ResizeEnabled = true, JpegToolMode = mode,
+            GuetzliEnabled = true, JpegOptimMaxQuality = 90,
+        };
+
+        var ids = BuildIds(FileType.Jpeg, prefs);
+
+        Assert.Contains(nameof(ResizeWorker), ids);
+        Assert.DoesNotContain(nameof(JpegliWorker), ids);
+        Assert.DoesNotContain(nameof(GuetzliWorker), ids);
+        Assert.DoesNotContain(nameof(JpegoptimWorker), ids);
+    }
+
+    [Fact]
+    public void Resize_GifUsesGifsicleResizeOnly()
+    {
+        var prefs = new Preferences { LossyEnabled = true, ResizeEnabled = true, GifQuality = 80 };
+        Assert.Equal(new[] { nameof(GifsicleWorker) }, BuildIds(FileType.Gif, prefs));
+    }
+
+    [Fact]
     public void Contract_UnknownFlagsAreNotUsed()
     {
         // 目前只实现了 lossyConverted 一个状态位；契约里出现别的说明实现漏了

@@ -163,8 +163,27 @@ public sealed class ImageMetadataTests
             types.Add(Encoding.Latin1.GetString(merged, pos + 4, 4));
             pos += 12 + length;
         }
-        Assert.Equal(new[] { "IHDR", "eXIf", "tEXt", "sRGB", "pHYs", "IDAT", "IEND" }, types);
+        Assert.Equal(new[] { "IHDR", "pHYs", "eXIf", "tEXt", "sRGB", "IDAT", "IEND" }, types);
         Assert.Same(merged, ImageMetadata.MergeIntoPng(source, merged));
+    }
+
+    [Fact]
+    public void Png_ReplacesStaleChunkFromEncoder()
+    {
+        var source = Png(Chunk("eXIf", ExifBody));
+        var output = Png(Chunk("eXIf", new byte[] { 0xFF, 0xD8, 0x00 }));
+
+        var merged = ImageMetadata.MergeIntoPng(source, output);
+
+        var chunks = new List<(string Type, byte[] Data)>();
+        for (int pos = 8; pos < merged.Length;)
+        {
+            int length = BinaryPrimitives.ReadInt32BigEndian(merged.AsSpan(pos));
+            chunks.Add((Encoding.Latin1.GetString(merged, pos + 4, 4), merged[(pos + 8)..(pos + 8 + length)]));
+            pos += 12 + length;
+        }
+        Assert.Single(chunks, c => c.Type == "eXIf");
+        Assert.Equal(ExifBody, chunks.Single(c => c.Type == "eXIf").Data);
     }
 
     [Fact]

@@ -14,7 +14,11 @@
 }
 
 - (NSInteger)settingsIdentifier {
-    return interlace + 2 * quality;
+    NSUInteger h = interlace + 2 * quality;
+    for (NSString *arg in self.resizeArguments) {
+        for (NSUInteger i = 0; i < arg.length; i++) h = h * 31 + [arg characterAtIndex:i];
+    }
+    return (NSInteger)h;
 }
 
 -(BOOL)optimizeFile:(File *)file toTempPath:(NSURL *)temp {
@@ -24,7 +28,11 @@
                             @"-O3",
                             @"--careful",/* needed for Safari/Preview decoding bug */
                             @"--same-delay",@"--same-loopcount",@"--no-warnings",
-                            @"--",file.path,nil];
+                            nil];
+    if (self.resizeArguments.count) {
+        [args addObjectsFromArray:self.resizeArguments];
+    }
+    [args addObjectsFromArray:@[ @"--", file.path ]];
 
     BOOL isLossy = quality < 100;
 
@@ -55,7 +63,7 @@
 
     if (!ok) return NO;
 
-    NSString *toolName = isLossy ? @"Giflossy" : (interlace ? @"Gifsicle interlaced" : @"Gifsicle");
+    NSString *toolName = isLossy ? @"Giflossy" : (self.resizeArguments.count ? @"Gifsicle resize" : (interlace ? @"Gifsicle interlaced" : @"Gifsicle"));
 
     TempFile *output = [file tempCopyOfPath:temp];
     if (!output) {
@@ -69,6 +77,9 @@
         }
     }
 
+    if (self.resizeArguments.count) {
+        return [job setConversionOutput:output toolName:toolName];
+    }
     return [job setFileOptimized:output toolName:toolName];
 }
 

@@ -7,14 +7,16 @@ public sealed class GifsicleWorker : Worker
 {
     private readonly bool _interlace;
     private readonly int _quality;
+    private readonly ResizeOptions? _resize;
 
-    public GifsicleWorker(Job job, bool interlace, int quality) : base(job)
+    public GifsicleWorker(Job job, bool interlace, int quality, Preferences? prefs = null, bool resize = false) : base(job)
     {
         _interlace = interlace;
         _quality = quality;
+        _resize = resize && prefs != null ? ResizeOptions.FromPreferences(prefs) : null;
     }
 
-    public override int SettingsIdentifier => (_interlace ? 1 : 0) + 2 * _quality;
+    public override int SettingsIdentifier => (_interlace ? 1 : 0) + 2 * _quality + (_resize?.SettingsIdentifier() ?? 0) * 13;
 
     public override bool OptimizeFile(ImageFile file, string tempPath)
     {
@@ -40,6 +42,30 @@ public sealed class GifsicleWorker : Worker
             args.Insert(0, $"--lossy={(int)loss}");
         }
 
+        if (_resize is { } resize)
+        {
+            string factor = ((Math.Clamp(resize.Percent, 1, 10000) / 100.0)).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+            switch (resize.Mode)
+            {
+                case ResizeMode.Percent when factor != "1":
+                    if (!(resize.NoUpscale && resize.Percent > 100))
+                        args.InsertRange(0, new[] { "--scale", factor });
+                    break;
+                case ResizeMode.LongEdge:
+                    args.InsertRange(0, new[] { "--resize-fit", $"{Math.Max(1, resize.LongEdge)}x{Math.Max(1, resize.LongEdge)}" });
+                    break;
+                case ResizeMode.Width:
+                    args.InsertRange(0, new[] { "--resize-width", Math.Max(1, resize.Width).ToString() });
+                    break;
+                case ResizeMode.Height:
+                    args.InsertRange(0, new[] { "--resize-height", Math.Max(1, resize.Height).ToString() });
+                    break;
+                case ResizeMode.Box:
+                    args.InsertRange(0, new[] { "--resize-fit", $"{Math.Max(1, resize.Width)}x{Math.Max(1, resize.Height)}" });
+                    break;
+            }
+        }
+
         args.Add("--");
         args.Add(file.Path);
 
@@ -50,7 +76,7 @@ public sealed class GifsicleWorker : Worker
         if (!File.Exists(tempPath))
             return false;
 
-        string toolName = isLossy ? "Giflossy" : (_interlace ? "Gifsicle interlaced" : "Gifsicle");
+        string toolName = isLossy ? "Giflossy" : (_resize != null ? "Gifsicle resize" : (_interlace ? "Gifsicle interlaced" : "Gifsicle"));
 
         if (isLossy)
         {
@@ -60,6 +86,6 @@ public sealed class GifsicleWorker : Worker
                 return false;
         }
 
-        return Job.SetFileOptimized(tempPath, toolName);
+        return Job.SetFileOptimized(tempPath, toolName, force: _resize != null);
     }
 }

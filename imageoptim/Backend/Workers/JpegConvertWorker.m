@@ -17,18 +17,54 @@
 
 @implementation JpegConvertWorker {
     BOOL _strip;
+    BOOL _resizeEnabled;
+    NSString *_resizeMode;
+    NSInteger _resizePercent, _resizeLongEdge, _resizeWidth, _resizeHeight, _resizeQuality;
+    BOOL _resizeNoUpscale;
+    NSString *_resizeFilter;
 }
 
-- (instancetype)initWithQuality:(NSInteger)quality stripMetadata:(BOOL)strip file:(Job *)aJob {
+- (instancetype)initWithQuality:(NSInteger)quality stripMetadata:(BOOL)strip defaults:(NSUserDefaults *)defaults file:(Job *)aJob {
     if (self = [super initWithFile:aJob]) {
         _quality = MAX(1, MIN(100, quality));
         _strip = strip;
+        _resizeEnabled = [defaults boolForKey:@"ResizeEnabled"];
+        _resizeMode = [defaults stringForKey:@"ResizeMode"] ?: @"Percent";
+        _resizePercent = MAX(1, [defaults integerForKey:@"ResizePercent"]);
+        _resizeLongEdge = MAX(1, [defaults integerForKey:@"ResizeLongEdge"]);
+        _resizeWidth = MAX(1, [defaults integerForKey:@"ResizeWidth"]);
+        _resizeHeight = MAX(1, [defaults integerForKey:@"ResizeHeight"]);
+        _resizeNoUpscale = [defaults boolForKey:@"ResizeNoUpscale"];
+        _resizeFilter = [defaults stringForKey:@"ResizeFilter"] ?: @"Mitchell";
+        _resizeQuality = [defaults integerForKey:@"ResizeQuality"];
     }
     return self;
 }
 
+/// 与 ResizeWorker 中的 ComputeTargetSize 保持一致
+static void ConvertComputeTarget(NSInteger srcW, NSInteger srcH, NSString *mode, NSInteger percent, NSInteger longEdge,
+                                 NSInteger width, NSInteger height, BOOL noUpscale, BOOL swapped,
+                                 NSInteger *outW, NSInteger *outH) {
+    *outW = srcW; *outH = srcH;
+    if (srcW <= 0 || srcH <= 0) return;
+    CGFloat displayW = swapped ? (CGFloat)srcH : (CGFloat)srcW;
+    CGFloat displayH = swapped ? (CGFloat)srcW : (CGFloat)srcH;
+    CGFloat scale = 1.0;
+    if ([mode isEqualToString:@"Percent"]) scale = MAX(1, percent) / 100.0;
+    else if ([mode isEqualToString:@"LongEdge"]) scale = MAX(1, longEdge) / MAX(displayW, displayH);
+    else if ([mode isEqualToString:@"Width"]) scale = MAX(1, width) / displayW;
+    else if ([mode isEqualToString:@"Height"]) scale = MAX(1, height) / displayH;
+    else if ([mode isEqualToString:@"Box"]) scale = MIN(MAX(1, width) / displayW, MAX(1, height) / displayH);
+    if (noUpscale && scale > 1.0) scale = 1.0;
+    scale = MIN(MAX(scale, 0.0001), 16.0);
+    NSInteger tw = MAX(1, (NSInteger)llround(displayW * scale));
+    NSInteger th = MAX(1, (NSInteger)llround(displayH * scale));
+    *outW = swapped ? th : tw;
+    *outH = swapped ? tw : th;
+}
+
 - (NSInteger)settingsIdentifier {
-    return 9000 + _quality * 2 + _strip;
+    return 9000 + _quality * 2 + _strip + (_resizeEnabled ? (_resizePercent * 7 + _resizeLongEdge * 13 + _resizeWidth * 17 + _resizeHeight * 19 + (NSInteger)[_resizeMode hash] + (NSInteger)[_resizeFilter hash] + _resizeQuality * 23) : 0);
 }
 
 // 同样的输入每次都会得到同样的结果，但「转换」不是原地优化：
@@ -155,6 +191,22 @@
     size_t width = CGImageGetWidth(image);
     size_t height = CGImageGetHeight(image);
 
+    if (_resizeEnabled) {
+        NSNumber *orientation = properties ? (__bridge NSNumber *)CFDictionaryGetValue(properties, kCGImagePropertyOrientation) : nil;
+        BOOL swapped = orientation && orientation.integerValue >= 5 && orientation.integerValue <= 8;
+        NSInteger tw = 0, th = 0;
+        ConvertComputeTarget((NSInteger)width, (NSInteger)height, _resizeMode, _resizePercent, _resizeLongEdge,
+                             _resizeWidth, _resizeHeight, _resizeNoUpscale, swapped, &tw, &th);
+        width = (size_t)tw;
+        height = (size_t)th;
+    }
+
+    CGInterpolationQuality interpolation = kCGInterpolationHigh;
+    if (_resizeEnabled) {
+        if ([_resizeFilter isEqualToString:@"Nearest"]) interpolation = kCGInterpolationNone;
+        else if ([_resizeFilter isEqualToString:@"Linear"]) interpolation = kCGInterpolationMedium;
+    }
+
     CGImageRef flattened = NULL;
     CGColorSpaceRef colorSpace = [self copyOutputColorSpaceForImage:image];
     CGContextRef context = NULL;
@@ -167,7 +219,7 @@
     if (context) {
         CGContextSetRGBFillColor(context, 1.0, 1.0, 1.0, 1.0);
         CGContextFillRect(context, CGRectMake(0, 0, width, height));
-        CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
+        CGContextSetInterpolationQuality(context, interpolation);
         CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
         flattened = CGBitmapContextCreateImage(context);
         CGContextRelease(context);
@@ -187,7 +239,8 @@
         CFMutableDictionaryRef options = CFDictionaryCreateMutable(NULL, 0,
                                                                   &kCFTypeDictionaryKeyCallBacks,
                                                                   &kCFTypeDictionaryValueCallBacks);
-        double quality = (double)_quality / 100.0;
+        NSInteger encodeQuality = (_resizeEnabled && _resizeQuality > 0) ? _resizeQuality : _quality;
+        double quality = (double)encodeQuality / 100.0;
         CFNumberRef qualityNumber = CFNumberCreate(NULL, kCFNumberDoubleType, &quality);
         CFDictionarySetValue(options, kCGImageDestinationLossyCompressionQuality, qualityNumber);
         CFRelease(qualityNumber);

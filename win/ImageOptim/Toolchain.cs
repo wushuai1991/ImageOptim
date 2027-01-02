@@ -196,6 +196,7 @@ public static class Toolchain
 
         return id switch
         {
+            "resize" => new ResizeWorker(job, prefs),
             "pngquant" => new PngquantWorker(job, level, prefs.PngMinQuality, prefs.PngOutRemoveChunks),
             "pngcrush" => new PngCrushWorker(job, level, prefs),
             "oxipng" => new OxiPngWorker(job, level, prefs.PngOutRemoveChunks, prefs.LossyEnabled),
@@ -212,6 +213,7 @@ public static class Toolchain
             "gifsicle" => new GifsicleWorker(job, interlace: false, 100),
             "gifsicle_interlaced" => new GifsicleWorker(job, interlace: true, 100),
             "gifsicle_lossy" => new GifsicleWorker(job, interlace: false, prefs.GifQuality),
+            "gifresize" => new GifsicleWorker(job, interlace: false, 100, prefs, resize: true),
 
             // svgo 是 macOS 专有工具（无 Windows 二进制），契约里带 platforms: ["macos"]
             "svgcleaner" => new SvgcleanerWorker(job, prefs.LossyEnabled),

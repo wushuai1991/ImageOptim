@@ -72,6 +72,8 @@ public sealed partial class Job
     private readonly ResultsCache _cache;
     private readonly Preferences _prefs;
     private bool _lossyConverted;
+    /// <summary>缩放/格式转换等强制采纳的产物：即使字节数没变小也要保存。</summary>
+    private bool _forcedOutput;
 
     // 本次运行的取消源。每次 Start 新建一个，供 Worker 在 Stop 时立刻杀掉外部进程。
     private CancellationTokenSource? _runCts;

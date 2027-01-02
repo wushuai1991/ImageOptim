@@ -31,6 +31,19 @@
   "types": {
     "png": [
       {
+        "id": "resize",
+        "name": "Resize",
+        "note": "像素尺寸缩放（有损预处理）；转 JPEG 时由 jpegconvert 合并完成缩放，不再单独跑",
+        "when": [
+          { "pref": "ResizeEnabled" },
+          { "flag": "lossyEnabled" }
+        ],
+        "unless": [
+          { "pref": "ConvertToJpegEnabled" }
+        ],
+        "setFlags": ["lossyConverted"]
+      },
+      {
         "id": "pngquant",
         "name": "pngquant",
         "note": "本类型所有 PNG 工具的 unless 含义相同：即将转成 JPEG 时直接从原图编码。先量化再编码 JPEG 既多损一次画质体积又更大，无损工具的产物也会被丢弃",
@@ -104,14 +117,26 @@
     ],
     "jpeg": [
       {
+        "id": "resize",
+        "name": "Resize",
+        "note": "像素尺寸缩放（有损预处理），会置位 lossyConverted，从而跳过其它有损重编码工具，只保留无损工具继续优化",
+        "when": [
+          { "pref": "ResizeEnabled" },
+          { "flag": "lossyEnabled" }
+        ],
+        "setFlags": ["lossyConverted"]
+      },
+      {
         "id": "jpegli",
         "name": "jpegli",
         "platforms": ["windows"],
         "note": "macOS 侧没有 jpegli（需额外打 libjxl 二进制），契约登记为 Windows 专有",
         "when": [
           { "mode": "Jpegli" },
-          { "flag": "lossyEnabled" }
-        ]
+          { "flag": "lossyEnabled" },
+          { "flag": "noLossyYet" }
+        ],
+        "setFlags": ["lossyConverted"]
       },
       {
         "id": "jpegtran",
@@ -163,7 +188,10 @@
       {
         "id": "jpegoptim",
         "name": "JpegOptim",
-        "when": [{ "mode": "JpegOptim" }]
+        "when": [
+          { "mode": "JpegOptim" },
+          { "flag": "noLossyYet" }
+        ]
       },
       {
         "id": "guetzli",
@@ -171,6 +199,7 @@
         "when": [
           { "mode": "Guetzli" },
           { "flag": "lossyEnabled" },
+          { "flag": "noLossyYet" },
           { "pref": "JpegOptimMaxQuality", "gte": 80 }
         ],
         "setFlags": ["lossyConverted"]
@@ -195,8 +224,10 @@
         "when": [
           { "mode": "Best" },
           { "pref": "JpegliEnabled" },
-          { "flag": "lossyEnabled" }
-        ]
+          { "flag": "lossyEnabled" },
+          { "flag": "noLossyYet" }
+        ],
+        "setFlags": ["lossyConverted"]
       },
       {
         "id": "jpegtran",
@@ -220,11 +251,24 @@
         "name": "JpegOptim",
         "when": [
           { "mode": "Best" },
-          { "pref": "JpegOptimEnabled" }
+          { "pref": "JpegOptimEnabled" },
+          { "flag": "noLossyYet" }
         ]
       }
     ],
     "gif": [
+      {
+        "id": "gifresize",
+        "name": "Gifsicle resize",
+        "note": "像素尺寸缩放（有损）；由 gifsicle 自带 --resize-* 完成，缩放后不再跑其它有损 GIF 工具",
+        "when": [
+          { "pref": "GifsicleEnabled" },
+          { "flag": "lossyEnabled" },
+          { "flag": "noLossyYet" },
+          { "pref": "ResizeEnabled" }
+        ],
+        "setFlags": ["lossyConverted"]
+      },
       {
         "id": "gifsicle_lossy",
         "name": "Gifsicle",

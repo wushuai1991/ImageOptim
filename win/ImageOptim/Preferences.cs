@@ -39,6 +39,20 @@ public sealed class Preferences
     public int PngMinQuality { get; set; } = 80;
     public int GifQuality { get; set; } = 80;
 
+    // 像素尺寸缩放（有损预处理；仅 LossyEnabled 时生效）。默认按比例 80%，不放大
+    public bool ResizeEnabled { get; set; } = false;
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public ResizeMode ResizeMode { get; set; } = ResizeMode.Percent;
+    public int ResizePercent { get; set; } = 80;
+    public int ResizeLongEdge { get; set; } = 1920;
+    public int ResizeWidth { get; set; } = 1920;
+    public int ResizeHeight { get; set; } = 1920;
+    public bool ResizeNoUpscale { get; set; } = true;
+    /// <summary>采样算法：Mitchell（默认）/ CatmullRom / Linear / Nearest。</summary>
+    public string ResizeFilter { get; set; } = "Mitchell";
+    /// <summary>缩放后 JPEG 编码质量；0 表示沿用 JpegOptimMaxQuality。</summary>
+    public int ResizeQuality { get; set; } = 0;
+
     // 各工具开关
     public bool AdvPngEnabled { get; set; } = true;
     public int AdvPngLevel { get; set; } = 4;
@@ -181,6 +195,15 @@ public sealed class Preferences
         JpegOptimMaxQuality = other.JpegOptimMaxQuality;
         PngMinQuality = other.PngMinQuality;
         GifQuality = other.GifQuality;
+        ResizeEnabled = other.ResizeEnabled;
+        ResizeMode = other.ResizeMode;
+        ResizePercent = other.ResizePercent;
+        ResizeLongEdge = other.ResizeLongEdge;
+        ResizeWidth = other.ResizeWidth;
+        ResizeHeight = other.ResizeHeight;
+        ResizeNoUpscale = other.ResizeNoUpscale;
+        ResizeFilter = other.ResizeFilter;
+        ResizeQuality = other.ResizeQuality;
         AdvPngEnabled = other.AdvPngEnabled;
         AdvPngLevel = other.AdvPngLevel;
         JpegToolMode = other.JpegToolMode;

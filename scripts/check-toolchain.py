@@ -45,6 +45,8 @@ MACOS_WORKER = {
     "jpegtran_progressive": "JpegtranWorker",
     "jpegoptim": "JpegoptimWorker",
     "guetzli": "GuetzliWorker",
+    "resize": "ResizeWorker",
+    "gifresize": "GifsicleWorker",
     "gifsicle": "GifsicleWorker",
     "gifsicle_interlaced": "GifsicleWorker",
     "gifsicle_lossy": "GifsicleWorker",

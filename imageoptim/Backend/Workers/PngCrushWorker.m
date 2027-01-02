@@ -7,6 +7,7 @@
 #import "PngCrushWorker.h"
 #import "../Job.h"
 #import "../TempFile.h"
+#import "../ImageMetadata.h"
 
 @implementation PngCrushWorker
 - (instancetype)initWithLevel:(NSInteger)level defaults:(NSUserDefaults *)defaults file:(Job *)aFile {
@@ -59,6 +60,11 @@
     [commandHandle closeFile];
 
     if (!ok) return NO;
+
+    // libpng 1.6 下 pngcrush 1.8.10 会丢掉 eXIf 等块，保留元信息时从输入补回
+    if (!strip && [File byteSize:temp] > 70 && ![ImageMetadata copyFromURL:file.path toPNG:temp]) {
+        return NO;
+    }
 
     TempFile *output = [file tempCopyOfPath:temp];
     // pngcrush sometimes writes only PNG header (70 bytes)!

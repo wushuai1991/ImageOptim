@@ -354,6 +354,71 @@
                 </StackPanel>
             </TabItem>
 
+            <!-- 像素尺寸缩放 -->
+            <TabItem Header="尺寸">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16">
+                        <CheckBox x:Name="ChkResize" Content="压缩像素尺寸（缩放，需启用有损压缩）" FontWeight="Bold" Margin="0,8"
+                                  IsChecked="{Binding ResizeEnabled}" />
+                        <TextBlock Margin="0,6,0,8" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap"
+                                   Text="缩放会重新编码图片（有损），默认按比例 80%，不放大。仅处理 PNG/JPEG 与经格式转换的 BMP/WebP；GIF 由 gifsicle 缩放；SVG 为矢量图不缩放。" />
+
+                        <GroupBox Header="常用" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,4">
+                                    <TextBlock Text="缩放方式：" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="CmbResizeMode" Width="200" Margin="8,0,0,0"
+                                              SelectedValuePath="Tag"
+                                              SelectedValue="{Binding ResizeMode, Mode=TwoWay}">
+                                        <ComboBoxItem Tag="Percent" Content="按比例（默认）" />
+                                        <ComboBoxItem Tag="LongEdge" Content="限制长边" />
+                                        <ComboBoxItem Tag="Width" Content="指定宽度" />
+                                        <ComboBoxItem Tag="Height" Content="指定高度" />
+                                        <ComboBoxItem Tag="Box" Content="适配到宽×高框内" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock Text="比例（%）：" VerticalAlignment="Center" />
+                                    <TextBox x:Name="TxtResizePercent" Width="60" Margin="6,0,16,0" Text="{Binding ResizePercent}" />
+                                    <TextBlock Text="长边（px）：" VerticalAlignment="Center" />
+                                    <TextBox x:Name="TxtResizeLongEdge" Width="60" Margin="6,0,0,0" Text="{Binding ResizeLongEdge}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock Text="宽度（px）：" VerticalAlignment="Center" />
+                                    <TextBox x:Name="TxtResizeWidth" Width="60" Margin="6,0,16,0" Text="{Binding ResizeWidth}" />
+                                    <TextBlock Text="高度（px）：" VerticalAlignment="Center" />
+                                    <TextBox x:Name="TxtResizeHeight" Width="60" Margin="6,0,0,0" Text="{Binding ResizeHeight}" />
+                                </StackPanel>
+                                <TextBlock Margin="0,6,0,0" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap"
+                                           Text="适配框模式使用上面填写的宽度×高度；宽度/高度模式按显示方向（已考虑 EXIF 旋转）等比换算另一条边。" />
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="高级" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkResizeNoUpscale" Content="不放大（原图小于目标尺寸时保持原尺寸）" Margin="0,4"
+                                          IsChecked="{Binding ResizeNoUpscale}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock Text="采样算法：" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="CmbResizeFilter" Width="150" Margin="8,0,0,0"
+                                              SelectedValuePath="Tag"
+                                              SelectedValue="{Binding ResizeFilter, Mode=TwoWay}">
+                                        <ComboBoxItem Tag="Mitchell" Content="Mitchell（默认）" />
+                                        <ComboBoxItem Tag="CatmullRom" Content="CatmullRom（更锐）" />
+                                        <ComboBoxItem Tag="Linear" Content="Linear（快）" />
+                                        <ComboBoxItem Tag="Nearest" Content="Nearest（最近邻）" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <TextBlock Text="缩放后 JPEG 质量（0=沿用 JPEG 质量）：" VerticalAlignment="Center" />
+                                    <TextBox x:Name="TxtResizeQuality" Width="50" Margin="8,0,0,0" Text="{Binding ResizeQuality}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- 高级选项 -->
             <TabItem Header="高级">
                 <StackPanel Margin="16">

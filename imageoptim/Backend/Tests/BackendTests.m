@@ -245,6 +245,79 @@
     }
 }
 
+- (CGSize)pixelSizeOf:(NSURL *)url {
+    NSDictionary *p = [self propertiesOf:url];
+    return CGSizeMake([p[(id)kCGImagePropertyPixelWidth] doubleValue], [p[(id)kCGImagePropertyPixelHeight] doubleValue]);
+}
+
+- (void)testResizePercentKeepsAspectAndMetadata {
+    [defaults setBool:YES forKey:@"ResizeEnabled"];
+    [defaults setObject:@"Percent" forKey:@"ResizeMode"];
+    [defaults setInteger:50 forKey:@"ResizePercent"];
+    NSURL *url = [self writeImageWithType:@"public.png" name:@"resize.png"];
+    XCTAssertTrue(CGSizeEqualToSize([self pixelSizeOf:url], CGSizeMake(64, 64)));
+
+    Job *job = [self runJobOn:url];
+
+    XCTAssertNotNil(job.savedOutput, @"%@", job.statusText);
+    XCTAssertEqual(job.savedOutput->fileType, FILETYPE_PNG);
+    XCTAssertTrue(CGSizeEqualToSize([self pixelSizeOf:url], CGSizeMake(32, 32)));
+    [self assertMetadataKeptIn:url profile:@"Display P3"];
+    XCTAssertEqualObjects([self propertiesOf:url][(id)kCGImagePropertyPNGDictionary][(id)kCGImagePropertyPNGAuthor], @"TestAuthor");
+    XCTAssertTrue([job canRevert]);
+    XCTAssertTrue([job revert]);
+    XCTAssertTrue(CGSizeEqualToSize([self pixelSizeOf:url], CGSizeMake(64, 64)));
+}
+
+- (void)testResizeJpegPercentKeepsMetadata {
+    [defaults setBool:YES forKey:@"ResizeEnabled"];
+    [defaults setObject:@"Percent" forKey:@"ResizeMode"];
+    [defaults setInteger:80 forKey:@"ResizePercent"];
+    NSURL *url = [self writeImageWithType:@"public.jpeg" name:@"resize.jpg"];
+
+    Job *job = [self runJobOn:url];
+
+    XCTAssertNotNil(job.savedOutput, @"%@", job.statusText);
+    // 64 * 0.8 = 51.2 → 51
+    XCTAssertTrue(CGSizeEqualToSize([self pixelSizeOf:url], CGSizeMake(51, 51)));
+    [self assertMetadataKeptIn:url profile:@"Display P3"];
+}
+
+- (void)testResizeWidthFixedAndNoUpscale {
+    [defaults setBool:YES forKey:@"ResizeEnabled"];
+    [defaults setObject:@"Width" forKey:@"ResizeMode"];
+    [defaults setInteger:32 forKey:@"ResizeWidth"];
+    NSURL *url = [self writeImageWithType:@"public.png" name:@"width.png"];
+    XCTAssertNotNil([self runJobOn:url].savedOutput);
+    XCTAssertTrue(CGSizeEqualToSize([self pixelSizeOf:url], CGSizeMake(32, 32)));
+
+    // 不放大：目标比原图大时保持原始尺寸，不产生缩放结果
+    [defaults setObject:@"Percent" forKey:@"ResizeMode"];
+    [defaults setInteger:200 forKey:@"ResizePercent"];
+    [defaults setBool:YES forKey:@"ResizeNoUpscale"];
+    NSURL *small = [self writeImageWithType:@"public.png" name:@"noUpscale.png"];
+    [self runJobOn:small];
+    XCTAssertTrue(CGSizeEqualToSize([self pixelSizeOf:small], CGSizeMake(64, 64)));
+}
+
+- (void)testConversionWithResizeEncodesDirectly {
+    [defaults setBool:YES forKey:@"ConvertToJpegEnabled"];
+    [defaults setInteger:31 forKey:@"PngMinQuality"];
+    [defaults setBool:YES forKey:@"ResizeEnabled"];
+    [defaults setObject:@"Percent" forKey:@"ResizeMode"];
+    [defaults setInteger:50 forKey:@"ResizePercent"];
+    NSURL *url = [self writeImageWithType:@"public.png" name:@"convert-resize.png"];
+
+    Job *job = [self runJobOn:url];
+
+    XCTAssertNotNil(job.savedOutput, @"%@", job.statusText);
+    XCTAssertEqual(job.savedOutput->fileType, FILETYPE_JPEG);
+    XCTAssertTrue(CGSizeEqualToSize([self pixelSizeOf:job.savedOutput.path], CGSizeMake(32, 32)));
+    NSDictionary *p = [self propertiesOf:job.savedOutput.path];
+    XCTAssertEqualObjects(p[(id)kCGImagePropertyOrientation], @6);
+    XCTAssertEqualObjects(p[(id)kCGImagePropertyExifDictionary][(id)kCGImagePropertyExifLensModel], @"TestLens");
+}
+
 - (void)testAppHasNoAutomaticUpdateFeed {
     // 官方更新源会用官方版本覆盖本 fork。不用 mainBundle：脱离测试宿主运行时它是 xctest 自己。
     // 测试代码链接在应用内的 ImageOptimGPL.framework 里，从它向上找所属的 .app。

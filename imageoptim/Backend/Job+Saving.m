@@ -388,7 +388,7 @@
         return;
     }
     // 格式转换即使体积变大也要落盘（换格式本身是目的）
-    if ([self isOptimized] || [self isFormatConversion]) {
+    if ([self isOptimized] || [self isFormatConversion] || forcedOutput) {
         BOOL saved = [self saveResult];
         self.isDone = YES;
         [self stopAllWorkers];

@@ -88,6 +88,7 @@ public sealed partial class Job
                     _savedOutput = null;
                     _bestToolName = null;
                     _lossyConverted = false;
+                    _forcedOutput = false;
                     _bestTools.Clear();
                 }
                 else
@@ -394,6 +395,9 @@ public sealed partial class Job
 
             if (!isSmaller)
                 return false;
+
+            if (force)
+                _forcedOutput = true;
 
             // 若上一个 _wipInput 也是临时文件（非原始输入），需在采纳后删除，避免临时文件堆积
             if (_initialInput != null &&

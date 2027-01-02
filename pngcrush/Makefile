@@ -14,8 +14,9 @@ tmp/pngcrush.c: pngcrush.patch $(ARCHIVE)
 
 pngcrush.c: tmp/pngcrush.c
 	( cd tmp; patch --forward -p1 < ../pngcrush.patch )
-	-rm tmp/png.h tmp/pngconf.h 2>/dev/null
+	-rm tmp/png.h tmp/pngconf.h tmp/zlib.h tmp/zconf.h 2>/dev/null
 	cp tmp/*.[ch] ./
+	-rm -f zlib.h zconf.h
 	touch pngcrush.c
 
 clean:

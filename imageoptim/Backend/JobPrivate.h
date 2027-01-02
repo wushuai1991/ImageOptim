@@ -19,6 +19,7 @@ NS_ASSUME_NONNULL_BEGIN
     BOOL preserveDates;
     BOOL convertRemoveOriginal;
     BOOL convertIntoSubdir;
+    BOOL forcedOutput;
 }
 
 @property (assign) BOOL isDone;
