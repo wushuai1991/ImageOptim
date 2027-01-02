@@ -63,7 +63,7 @@
 
     if (!ok) return NO;
 
-    NSString *toolName = isLossy ? @"Giflossy" : (self.resizeArguments.count ? @"Gifsicle resize" : (interlace ? @"Gifsicle interlaced" : @"Gifsicle"));
+    NSString *toolName = isLossy ? @"Giflossy" : (self.resizeArguments.count ? @"Giflossy 缩放" : (interlace ? @"Gifsicle interlaced" : @"Gifsicle"));
 
     TempFile *output = [file tempCopyOfPath:temp];
     if (!output) {

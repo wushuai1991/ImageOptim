@@ -8,12 +8,38 @@
 #import "ImageOptimController.h"
 #import "Transformers.h"
 
+/// 把存储用的英文键映射为界面显示的中文选项，再反向映射回设置值
+@interface IOChoiceTransformer : NSValueTransformer
+@property (copy) NSDictionary<NSString *, NSString *> *displayByValue;
+@end
+@implementation IOChoiceTransformer
++ (BOOL)allowsReverseTransformation { return YES; }
+- (id)transformedValue:(id)value { return self.displayByValue[value] ?: value; }
+- (id)reverseTransformedValue:(id)value {
+    for (NSString *key in self.displayByValue) {
+        if ([self.displayByValue[key] isEqual:value]) return key;
+    }
+    return value;
+}
+@end
+
 static const char *kGuetzliContext = "guetzli";
 
 @implementation PrefsController
 
 - (instancetype)init {
     if ((self = [super initWithWindowNibName:@"PrefsController"])) {
+        IOChoiceTransformer *modeTransformer = [IOChoiceTransformer new];
+        modeTransformer.displayByValue = @{
+            @"Percent": @"按比例（默认）", @"LongEdge": @"限制长边", @"Width": @"指定宽度", @"Height": @"指定高度", @"Box": @"适配到宽×高框内",
+        };
+        [NSValueTransformer setValueTransformer:modeTransformer forName:@"ResizeModeDisplay"];
+        IOChoiceTransformer *filterTransformer = [IOChoiceTransformer new];
+        filterTransformer.displayByValue = @{
+            @"Mitchell": @"Mitchell（默认，均衡）", @"CatmullRom": @"CatmullRom（更锐）",
+            @"Linear": @"Linear（线性，快）", @"Nearest": @"Nearest（最近邻）",
+        };
+        [NSValueTransformer setValueTransformer:filterTransformer forName:@"ResizeFilterDisplay"];
         CeilFormatter *cf = [CeilFormatter new];
         [NSValueTransformer setValueTransformer:cf forName:@"CeilFormatter"];
 
@@ -55,14 +81,14 @@ static const char *kGuetzliContext = "guetzli";
     NSStackView *stack = [NSStackView stackViewWithViews:rows];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 6;
+    stack.spacing = 4;
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     [box.contentView addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [stack.leadingAnchor constraintEqualToAnchor:box.contentView.leadingAnchor constant:12],
-        [stack.trailingAnchor constraintEqualToAnchor:box.contentView.trailingAnchor constant:-12],
-        [stack.topAnchor constraintEqualToAnchor:box.contentView.topAnchor constant:12],
-        [stack.bottomAnchor constraintEqualToAnchor:box.contentView.bottomAnchor constant:-12],
+        [stack.leadingAnchor constraintEqualToAnchor:box.contentView.leadingAnchor constant:8],
+        [stack.trailingAnchor constraintEqualToAnchor:box.contentView.trailingAnchor constant:-8],
+        [stack.topAnchor constraintEqualToAnchor:box.contentView.topAnchor constant:6],
+        [stack.bottomAnchor constraintEqualToAnchor:box.contentView.bottomAnchor constant:-6],
     ]];
     return box;
 }
@@ -70,7 +96,7 @@ static const char *kGuetzliContext = "guetzli";
 - (NSStackView *)resizeRow:(NSString *)label control:(NSView *)control {
     NSTextField *labelField = [NSTextField labelWithString:label];
     labelField.alignment = NSTextAlignmentRight;
-    [labelField.widthAnchor constraintEqualToConstant:240].active = YES;
+    [labelField.widthAnchor constraintEqualToConstant:290].active = YES;
     NSStackView *row = [NSStackView stackViewWithViews:@[ labelField, control ]];
     row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     row.spacing = 8;
@@ -98,47 +124,51 @@ static const char *kGuetzliContext = "guetzli";
     }
     NSUserDefaultsController *dc = [NSUserDefaultsController sharedUserDefaultsController];
 
-    NSButton *enable = [NSButton checkboxWithTitle:@"Enable pixel resize (lossy)" target:nil action:nil];
+    NSButton *enable = [NSButton checkboxWithTitle:@"启用像素尺寸缩放（有损）" target:nil action:nil];
     [enable bind:NSValueBinding toObject:dc withKeyPath:@"values.ResizeEnabled" options:nil];
 
     NSPopUpButton *modePopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 180, 24) pullsDown:NO];
-    [modePopup addItemsWithTitles:@[ @"Percent", @"LongEdge", @"Width", @"Height", @"Box" ]];
-    [modePopup bind:@"selectedValue" toObject:dc withKeyPath:@"values.ResizeMode" options:nil];
+    [modePopup addItemsWithTitles:@[ @"按比例（默认）", @"限制长边", @"指定宽度", @"指定高度", @"适配到宽×高框内" ]];
+    [modePopup bind:@"selectedValue" toObject:dc withKeyPath:@"values.ResizeMode"
+            options:@{ NSValueTransformerNameBindingOption : @"ResizeModeDisplay" }];
 
     NSPopUpButton *filterPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 180, 24) pullsDown:NO];
-    [filterPopup addItemsWithTitles:@[ @"Mitchell", @"CatmullRom", @"Linear", @"Nearest" ]];
-    [filterPopup bind:@"selectedValue" toObject:dc withKeyPath:@"values.ResizeFilter" options:nil];
+    [filterPopup addItemsWithTitles:@[ @"Mitchell（默认，均衡）", @"CatmullRom（更锐）", @"Linear（线性，快）", @"Nearest（最近邻）" ]];
+    [filterPopup bind:@"selectedValue" toObject:dc withKeyPath:@"values.ResizeFilter"
+              options:@{ NSValueTransformerNameBindingOption : @"ResizeFilterDisplay" }];
 
-    NSButton *noUpscale = [NSButton checkboxWithTitle:@"Do not upscale" target:nil action:nil];
+    NSButton *noUpscale = [NSButton checkboxWithTitle:@"不放大（原图小于目标尺寸时保持原尺寸）" target:nil action:nil];
     [noUpscale bind:NSValueBinding toObject:dc withKeyPath:@"values.ResizeNoUpscale" options:nil];
 
-    NSBox *common = [self resizeGroupTitle:@"Common" content:@[
-        [self resizeRow:@"Mode:" control:modePopup],
-        [self resizeRow:@"Percent (%) [default]:" control:[self resizeNumberFieldKey:@"ResizePercent"]],
-        [self resizeRow:@"Long edge (px):" control:[self resizeNumberFieldKey:@"ResizeLongEdge"]],
-        [self resizeRow:@"Width (px):" control:[self resizeNumberFieldKey:@"ResizeWidth"]],
-        [self resizeRow:@"Height (px) / Box height:" control:[self resizeNumberFieldKey:@"ResizeHeight"]],
+    NSBox *common = [self resizeGroupTitle:@"常用" content:@[
+        [self resizeRow:@"缩放方式：" control:modePopup],
+        [self resizeRow:@"比例（%）[默认]：" control:[self resizeNumberFieldKey:@"ResizePercent"]],
+        [self resizeRow:@"长边（px）：" control:[self resizeNumberFieldKey:@"ResizeLongEdge"]],
+        [self resizeRow:@"宽度（px）：" control:[self resizeNumberFieldKey:@"ResizeWidth"]],
+        [self resizeRow:@"高度（px）/ 适配框高度：" control:[self resizeNumberFieldKey:@"ResizeHeight"]],
     ]];
-    NSBox *advanced = [self resizeGroupTitle:@"Advanced" content:@[
+    NSBox *advanced = [self resizeGroupTitle:@"高级" content:@[
         noUpscale,
-        [self resizeRow:@"Filter:" control:filterPopup],
-        [self resizeRow:@"JPEG quality (0 = JPEG setting):" control:[self resizeNumberFieldKey:@"ResizeQuality"]],
+        [self resizeRow:@"采样算法：" control:filterPopup],
+        [self resizeRow:@"缩放后 JPEG 质量（0=沿用 JPEG 质量）：" control:[self resizeNumberFieldKey:@"ResizeQuality"]],
     ]];
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[ enable, common, advanced ]];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 10;
+    stack.spacing = 6;
     stack.translatesAutoresizingMaskIntoConstraints = NO;
-    NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 660, 300)];
+    NSView *view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 617, 314)];
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
         [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
-        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:12],
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:8],
+        [common.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
+        [advanced.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
     ]];
     NSTabViewItem *item = [[NSTabViewItem alloc] initWithIdentifier:@"resize"];
-    item.label = @"Size";
+    item.label = @"尺寸";
     item.view = view;
     [self.tabs addTabViewItem:item];
 }

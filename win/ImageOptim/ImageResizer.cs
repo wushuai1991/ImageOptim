@@ -100,13 +100,13 @@ internal readonly record struct ResizeOptions(
         string core = Mode switch
         {
             ResizeMode.Percent => $"{Percent}%",
-            ResizeMode.LongEdge => $"long {LongEdge}px",
-            ResizeMode.Width => $"{Width}px wide",
-            ResizeMode.Height => $"{Height}px high",
-            ResizeMode.Box => $"fit {Width}x{Height}",
+            ResizeMode.LongEdge => $"长边 {LongEdge}px",
+            ResizeMode.Width => $"宽 {Width}px",
+            ResizeMode.Height => $"高 {Height}px",
+            ResizeMode.Box => $"适配 {Width}x{Height}",
             _ => "",
         };
-        return $"Resize {core}";
+        return $"缩放 {core}";
     }
 }
 

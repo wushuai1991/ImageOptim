@@ -85,3 +85,11 @@
 
 /* Class = "NSButtonCell"; title = "Enable lossy minification"; ObjectID = "wBgxz7uj"; */
 "wBgxz7uj.title" = "启用有损压缩";
+
+/* Checkbox "Preserve file creation and modification dates" */
+"Y1f-OM-Hip.title" = "保留文件的创建和修改时间";
+
+/* 格式转换（PNG/BMP/WebP → JPEG） */
+"cvJ-Cl-Cnv.title" = "将 PNG/BMP/WebP 转换为 JPEG";
+"cvJ-Cl-Rmv.title" = "转换后将原文件移入废纸篓";
+"cvJ-Cl-Dir.title" = "转换后的文件写入「jpg-tran」子文件夹";

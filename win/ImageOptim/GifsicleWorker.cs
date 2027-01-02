@@ -76,7 +76,7 @@ public sealed class GifsicleWorker : Worker
         if (!File.Exists(tempPath))
             return false;
 
-        string toolName = isLossy ? "Giflossy" : (_resize != null ? "Gifsicle resize" : (_interlace ? "Gifsicle interlaced" : "Gifsicle"));
+        string toolName = isLossy ? "Giflossy" : (_resize != null ? "Giflossy 缩放" : (_interlace ? "Gifsicle interlaced" : "Gifsicle"));
 
         if (isLossy)
         {

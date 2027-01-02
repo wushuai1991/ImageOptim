@@ -96,11 +96,11 @@ static void ComputeTargetSize(NSInteger srcW, NSInteger srcH, NSString *mode, NS
 }
 
 - (NSString *)toolNameForWidth:(NSInteger)w height:(NSInteger)h {
-    if ([mode isEqualToString:@"Percent"]) return [NSString stringWithFormat:@"Resize %ld%%", (long)percent];
-    if ([mode isEqualToString:@"LongEdge"]) return [NSString stringWithFormat:@"Resize long %ldpx", (long)longEdge];
-    if ([mode isEqualToString:@"Width"]) return [NSString stringWithFormat:@"Resize %ldpx wide", (long)width];
-    if ([mode isEqualToString:@"Height"]) return [NSString stringWithFormat:@"Resize %ldpx high", (long)height];
-    return [NSString stringWithFormat:@"Resize fit %ldx%ld", (long)width, (long)height];
+    if ([mode isEqualToString:@"Percent"]) return [NSString stringWithFormat:@"缩放 %ld%%", (long)percent];
+    if ([mode isEqualToString:@"LongEdge"]) return [NSString stringWithFormat:@"缩放 长边 %ldpx", (long)longEdge];
+    if ([mode isEqualToString:@"Width"]) return [NSString stringWithFormat:@"缩放 宽 %ldpx", (long)width];
+    if ([mode isEqualToString:@"Height"]) return [NSString stringWithFormat:@"缩放 高 %ldpx", (long)height];
+    return [NSString stringWithFormat:@"缩放 适配 %ldx%ld", (long)width, (long)height];
 }
 
 - (BOOL)optimizeFile:(File *)file toTempPath:(NSURL *)temp {
@@ -194,7 +194,7 @@ static void ComputeTargetSize(NSInteger srcW, NSInteger srcH, NSString *mode, NS
     CFRelease(source);
 
     if (!ok) {
-        IOWarn(@"Resize failed for %@", file.path.path);
+        IOWarn(@"缩放失败 %@", file.path.path);
         return NO;
     }
 
